@@ -20,7 +20,7 @@ export const fn = {
   memberList: api.member.list, // consulta
   memberUpdate: api.member.update, // mutación
   // Archivos
-  playbackUrl: api.media.playbackUrl, // acción
+  playbackUrl: api.media.playbackUrl, // mutación
   // Ver y comentar
   myInterviews: api.viewer.myInterviews, // consulta
   interview: api.viewer.interview, // consulta (se actualiza sola, no escribe)

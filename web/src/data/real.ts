@@ -7,7 +7,7 @@
 // devuelve otra cosa, se cambia aquí y ninguna pantalla se entera.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react'
+import { useConvexAuth, useMutation, useQuery } from 'convex/react'
 import { useAuthActions } from '@convex-dev/auth/react'
 import type { Id, TableNames } from '../../../convex/_generated/dataModel'
 import { fn } from './convex-api'
@@ -202,7 +202,7 @@ export const datos: Datos = {
   },
 
   usePedirUrl() {
-    const firmar = useAction(fn.playbackUrl)
+    const firmar = useMutation(fn.playbackUrl)
     return async (mediaId, shareToken) => {
       const r = await firmar(shareToken ? { mediaId: id<'media'>(mediaId), shareToken } : { mediaId: id<'media'>(mediaId) })
       return { url: str(r.url), expiresAt: num(r.expiresAt) }

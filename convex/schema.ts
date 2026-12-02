@@ -210,15 +210,16 @@ export default defineSchema({
 
   // ── Archivos grandes ────────────────────────────────────────────────────────
 
-  // El audio y el vídeo viven en Cloudflare R2, no en Convex: R2 no cobra por
-  // verlos y Convex sí. Aquí solo queda dónde está cada archivo y cómo va su
-  // subida. La subida es por partes (multipart de S3) para poder reanudarla si
-  // se corta a mitad de un vídeo de 500 MB.
+  // El audio y el vídeo viven en el almacén de archivos de Convex, en trozos de
+  // 8 MB (`mediaPart`). En trozos y no enteros por dos motivos: cada envío a
+  // Convex tiene 2 minutos como máximo, y así una subida cortada se reanuda.
   media: defineTable({
     workspaceId: v.id("workspace"),
     interviewId: v.id("interview"),
     kind: mediaKind,
-    r2Key: v.string(), // `${workspaceId}/${interviewId}/${kind}.${ext}`
+    // De qué `media` son los trozos, si no son suyos: el mismo archivo en otra
+    // llamada no se sube dos veces.
+    partsOwnerId: v.optional(v.id("media")),
     mimeType: v.string(),
     bytes: v.number(),
     durationSec: v.optional(v.number()),
@@ -232,9 +233,7 @@ export default defineSchema({
       v.literal("done"),
       v.literal("error"),
     ),
-    uploadId: v.optional(v.string()), // id del multipart en R2 mientras se sube
-    partSize: v.optional(v.number()),
-    partsDone: v.array(v.object({ partNumber: v.number(), etag: v.string() })),
+    partSize: v.number(),
     error: v.optional(v.string()),
     createdAt: v.number(),
     completedAt: v.optional(v.number()),
@@ -242,7 +241,31 @@ export default defineSchema({
   })
     .index("by_interview_id", ["interviewId"])
     .index("by_interview_id_and_kind", ["interviewId", "kind"])
-    .index("by_workspace_id_and_sha256", ["workspaceId", "sha256"]),
+    .index("by_workspace_id_and_sha256", ["workspaceId", "sha256"])
+    .index("by_parts_owner_id", ["partsOwnerId"]),
+
+  // Un trozo de un archivo. `by_storage_id` evita que alguien apunte como suyo
+  // un trozo de otro archivo.
+  mediaPart: defineTable({
+    mediaId: v.id("media"),
+    partNumber: v.number(), // desde 1
+    storageId: v.id("_storage"),
+  })
+    .index("by_media_id_and_part_number", ["mediaId", "partNumber"])
+    .index("by_storage_id", ["storageId"]),
+
+  // Permiso temporal para ver un archivo. Las direcciones propias de Convex no
+  // caducan ni se pueden anular, así que nunca se dan: `/media/<token>` mira
+  // este permiso en cada trozo y deja de servir en cuanto se revoca el acceso.
+  playTicket: defineTable({
+    tokenHash: v.string(),
+    mediaId: v.id("media"),
+    memberId: v.optional(v.id("member")),
+    shareLinkId: v.optional(v.id("shareLink")),
+    expiresAt: v.number(),
+  })
+    .index("by_token_hash", ["tokenHash"])
+    .index("by_expires_at", ["expiresAt"]),
 
   // ── Lo que nace en la nube ──────────────────────────────────────────────────
 

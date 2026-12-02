@@ -211,7 +211,7 @@ export const datos: Datos = {
   usePedirUrl() {
     return async () => {
       await espera(150)
-      // Cada firma lleva un número distinto, como las URL de R2, para que en
+      // Cada firma lleva un número distinto, como los permisos de Convex, para que en
       // desarrollo se vea que la renovación cambia la dirección de verdad.
       firmas++
       return { url: `${demo.VIDEO_DEMO}?firma=${firmas}`, expiresAt: Date.now() + 60 * 60_000 }

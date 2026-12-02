@@ -29,7 +29,7 @@
 const path = require('node:path')
 const fsp = require('node:fs/promises')
 
-// Sin R2 configurado en el despliegue no se arregla esperando: hace falta que
+// Sin almacenamiento configurado en el despliegue no se arregla esperando: hace falta que
 // el dueño lo configure. El archivo queda en error con su propio código (la
 // interfaz dice "Falta configurar el almacenamiento en la nube") y se vuelve a
 // intentar con "Reintentar" cuando esté. Reintentarlo solo sería insistir sin fin.
@@ -37,8 +37,8 @@ const STORAGE_NOT_CONFIGURED = 'storage_not_configured'
 
 // Qué fallos de Convex no tiene sentido repetir. convex-http.cjs marca como no
 // repetible todo error que lance una función (HTTP 560), pero muchos se
-// arreglan solos: la llamada aún no se ha sincronizado (not_found), R2 tuvo un
-// mal momento (storage_error), el dueño aún no ha configurado R2
+// arreglan solos: la llamada aún no se ha sincronizado (not_found), el almacén tuvo un
+// mal momento (storage_error), el dueño aún no ha configurado algo
 // (not_configured)... Esos esperan y se reintentan; solo se rinde con lo que
 // no cambiará por mucho que se repita.
 const FATAL_CODES = new Set([STORAGE_NOT_CONFIGURED, 'missing-file', 'invalid_argument', 'too_large', 'forbidden', 'read_only'])
@@ -218,7 +218,7 @@ function createUploadQueue({
 
   /**
    * Mete archivos en la cola. Cada uno: { filePath, interviewLocalId, kind,
-   * localRelPath, durationSec? }. Uno por entrevista y tipo, como en R2.
+   * localRelPath, durationSec? }. Uno por entrevista y tipo.
    * → { added, updated, skipped }
    */
   async function enqueue(entries) {

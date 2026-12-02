@@ -1,5 +1,5 @@
-// Dobles de prueba para la subida a la nube: un "R2" local que acepta los PUT de
-// partes como S3 (y devuelve ETag) y un `callConvex` en memoria que imita las
+// Dobles de prueba para la subida a la nube: un almacén local que acepta los POST
+// de partes como Convex (y devuelve storageId) y un `callConvex` en memoria que imita las
 // funciones `media.*` del contrato. Sin red, sin cuentas y sin datos reales.
 
 const http = require('node:http')
@@ -7,7 +7,9 @@ const crypto = require('node:crypto')
 const { MEDIA_FN } = require('../../electron/cloud/upload-file.cjs')
 const { CloudError } = require('../../electron/cloud/convex-http.cjs')
 
-async function startFakeR2() {
+const storageIdOf = (body) => `s${crypto.createHash('md5').update(body).digest('hex')}`
+
+async function startFakeStorage() {
   const parts = new Map() // `${mediaId}/${n}` → Buffer
   const failures = [] // estados que devolverán los próximos PUT
   const stats = { puts: 0, okPuts: 0 }
@@ -15,7 +17,7 @@ async function startFakeR2() {
 
   const server = http.createServer((req, res) => {
     const m = req.url.match(/^\/part\/([^/]+)\/(\d+)\?sig=/)
-    if (req.method !== 'PUT' || !m) { res.writeHead(404); res.end(); return }
+    if (req.method !== 'POST' || !m) { res.writeHead(404); res.end(); return }
     const chunks = []
     req.on('data', (c) => chunks.push(c))
     req.on('end', () => {
@@ -25,9 +27,8 @@ async function startFakeR2() {
       const body = Buffer.concat(chunks)
       parts.set(`${m[1]}/${m[2]}`, body)
       stats.okPuts++
-      const etag = `"${crypto.createHash('md5').update(body).digest('hex')}"`
-      res.writeHead(200, { ETag: etag })
-      res.end()
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ storageId: storageIdOf(body) }))
       onPut?.({ mediaId: m[1], partNumber: Number(m[2]) })
     })
   })
@@ -44,7 +45,7 @@ async function startFakeR2() {
 }
 
 /** `callConvex` falso. `knownInterviews` = las que ya "se han sincronizado". */
-function createFakeConvex(r2, { partSize = 1024 * 1024, knownInterviews = null, storageConfigured = true } = {}) {
+function createFakeConvex(storage, { partSize = 1024 * 1024, knownInterviews = null, storageConfigured = true } = {}) {
   const media = new Map()
   const calls = []
   let next = 1
@@ -57,7 +58,7 @@ function createFakeConvex(r2, { partSize = 1024 * 1024, knownInterviews = null, 
       // Igual que el Convex de verdad: un ConvexError llega por HTTP 560 con su
       // `code`, y convex-http.cjs lo marca como no repetible por sí mismo.
       if (!storageConfigured) {
-        throw new CloudError('Falta configurar el almacenamiento en la nube (R2_BUCKET en el despliegue).', { code: 'storage_not_configured', status: 560 })
+        throw new CloudError('Falta configurar el almacenamiento en la nube.', { code: 'storage_not_configured', status: 560 })
       }
       if (knownInterviews && !knownInterviews.has(a.interviewLocalId)) {
         throw new CloudError('Esa llamada todavía no está en la nube: sincronízala primero.', { code: 'not_found', status: 560 })
@@ -73,11 +74,11 @@ function createFakeConvex(r2, { partSize = 1024 * 1024, knownInterviews = null, 
     },
     'media:signParts': ({ mediaId, partNumbers }) => {
       if (!media.has(mediaId)) throw new Error('media no existe')
-      return partNumbers.map((n) => ({ partNumber: n, url: `${r2.base}/part/${mediaId}/${n}?sig=${crypto.randomUUID()}` }))
+      return partNumbers.map((n) => ({ partNumber: n, url: `${storage.base}/part/${mediaId}/${n}?sig=${crypto.randomUUID()}` }))
     },
-    'media:completePart': ({ mediaId, partNumber, etag }) => {
+    'media:completePart': ({ mediaId, partNumber, storageId }) => {
       const m = media.get(mediaId)
-      m.partsDone = m.partsDone.filter((p) => p.partNumber !== partNumber).concat({ partNumber, etag })
+      m.partsDone = m.partsDone.filter((p) => p.partNumber !== partNumber).concat({ partNumber, storageId })
       return null
     },
     'media:complete': ({ mediaId }) => {
@@ -85,11 +86,10 @@ function createFakeConvex(r2, { partSize = 1024 * 1024, knownInterviews = null, 
       const total = Math.max(1, Math.ceil(m.bytes / m.partSize))
       const bufs = []
       for (let n = 1; n <= total; n++) {
-        const body = r2.parts.get(`${mediaId}/${n}`)
+        const body = storage.parts.get(`${mediaId}/${n}`)
         const rec = m.partsDone.find((p) => p.partNumber === n)
         if (!body || !rec) throw new Error(`falta la parte ${n}`)
-        const etag = `"${crypto.createHash('md5').update(body).digest('hex')}"`
-        if (rec.etag !== etag) throw new Error(`etag de la parte ${n} no cuadra`)
+        if (rec.storageId !== storageIdOf(body)) throw new Error(`la parte ${n} no cuadra`)
         bufs.push(body)
       }
       const all = Buffer.concat(bufs)
@@ -115,4 +115,4 @@ function createFakeConvex(r2, { partSize = 1024 * 1024, knownInterviews = null, 
   return { callConvex, media, calls }
 }
 
-module.exports = { startFakeR2, createFakeConvex }
+module.exports = { startFakeStorage, createFakeConvex }

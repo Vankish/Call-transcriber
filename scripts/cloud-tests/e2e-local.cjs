@@ -107,12 +107,11 @@ async function main() {
     assert.ok(i0 && i0.deletedAt, 'la llamada borrada en local queda borrada arriba')
     console.log('✓ borrado propagado')
 
-    // Subida sin R2 (aquí no hay cuenta): Convex responde storage_not_configured
-    // antes de mirar nada más (también para i999, que aún no está arriba), y la
-    // cola lo deja en error claro, sin reintentarlo sola: no se arregla esperando.
+    // Subida de verdad, por trozos, y lectura con el permiso temporal.
     const { createUploadQueue } = require('../../electron/cloud/upload-queue.cjs')
     const audio = path.join(dir, 'grabacion-inventada.webm')
-    await fsp.writeFile(audio, Buffer.alloc(64 * 1024, 7))
+    const bytes = require('node:crypto').randomBytes(8 * 1024 * 1024 + 5000)
+    await fsp.writeFile(audio, bytes)
     const queue = createUploadQueue({
       storeFile: path.join(dir, 'cloud-upload-queue.json'),
       tmpDir: path.join(dir, 'cloud-upload-tmp'),
@@ -125,19 +124,24 @@ async function main() {
     queue.start()
     await queue.enqueue([
       { filePath: audio, interviewLocalId: 'i5', kind: 'mix', localRelPath: 'Ventas Q4/grabacion-inventada.webm' },
-      { filePath: audio, interviewLocalId: 'i999', kind: 'mix', localRelPath: 'Ventas Q4/otra.webm' },
     ])
     const t0 = Date.now()
-    while (queue.list().some((it) => it.status !== 'error') && Date.now() - t0 < 20_000) await new Promise((r) => setTimeout(r, 100))
-    for (const it of queue.list()) {
-      assert.equal(it.status, 'error', `${it.interviewLocalId}: ${it.lastError}`)
-      assert.equal(it.errorCode, 'storage-not-configured')
-      assert.equal(it.attempts, 1)
-    }
-    assert.equal(queue.status().storageNotConfigured, true)
+    while (queue.list()[0].status !== 'done' && Date.now() - t0 < 60_000) await new Promise((r) => setTimeout(r, 100))
+    assert.equal(queue.list()[0].status, 'done', queue.list()[0].lastError)
     await queue.stop()
-    console.log('✓ subida sin R2: error claro (storage_not_configured), sin reintentos solos')
-    for (const it of queue.list()) console.log('   ', it.interviewLocalId, '→', it.lastError)
+    const i5 = after.interviews.find((x) => x.localId === 'i5')
+    const files = await session.callConvex('query', 'media:listForInterview', { interviewId: i5._id })
+    const play = await session.callConvex('mutation', 'media:playbackUrl', { mediaId: files[0]._id })
+    const got = []
+    for (let at = 0; at < bytes.length;) {
+      const res = await fetch(play.url, { headers: { Range: `bytes=${at}-` } })
+      assert.equal(res.status, 206)
+      const chunk = Buffer.from(await res.arrayBuffer())
+      got.push(chunk)
+      at += chunk.length
+    }
+    assert.ok(Buffer.concat(got).equals(bytes), 'lo que se lee es lo que se subió')
+    console.log('✓ subida por trozos y lectura idéntica')
 
     // Refresco de verdad: otra instancia lee la sesión guardada con un reloj dos
     // horas adelantado, así que da el JWT por caducado y pide otro con el refreshToken.

@@ -14,7 +14,7 @@ const ffmpegPath = require('ffmpeg-static')
 const { uploadFile, sha256File } = require('../../electron/cloud/upload-file.cjs')
 const { createUploadQueue } = require('../../electron/cloud/upload-queue.cjs')
 const { planMigration, runMigration } = require('../../electron/cloud/upload-migrate.cjs')
-const { startFakeR2, createFakeConvex } = require('./fakes.cjs')
+const { startFakeStorage, createFakeConvex } = require('./fakes.cjs')
 
 const MB = 1024 * 1024
 const FAST = { baseDelayMs: 5, maxDelayMs: 20 }
@@ -70,8 +70,8 @@ test('sha256 en streaming coincide con el de todo el archivo', async () => {
 })
 
 test('subida completa por partes', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2)
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
   const dir = await tmpDir()
   const f = await randomFile(dir, 'a.webm', Math.round(3.5 * MB))
   const progress = []
@@ -82,14 +82,14 @@ test('subida completa por partes', async (t) => {
   })
   assert.equal(res.alreadyUploaded, false)
   assert.equal(convex.media.get(res.mediaId).uploadStatus, 'done')
-  assert.equal(r2.stats.okPuts, 4)
+  assert.equal(storage.stats.okPuts, 4)
   assert.equal(convex.calls.filter((c) => c.path === 'media:completePart').length, 4)
   assert.equal(progress.at(-1).bytesDone, progress.at(-1).bytesTotal)
 })
 
 test('reanuda tras cortar a mitad: solo sube las partes que faltan', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2)
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
   const dir = await tmpDir()
   const f = await randomFile(dir, 'b.webm', 5 * MB)
   const meta = { interviewLocalId: 'iv2', kind: 'video', mimeType: 'video/webm', localRelPath: 'P/b.webm' }
@@ -98,48 +98,48 @@ test('reanuda tras cortar a mitad: solo sube las partes que faltan', async (t) =
   let calls = 0
   const beforePart = () => { if (++calls === 3) ctrl.abort() }
   await assert.rejects(uploadFile({ callConvex: convex.callConvex, filePath: f, meta, signal: ctrl.signal, beforePart, retry: FAST }), { name: 'AbortError' })
-  const before = r2.stats.okPuts
+  const before = storage.stats.okPuts
   assert.equal(before, 2)
   const res = await uploadFile({ callConvex: convex.callConvex, filePath: f, meta, retry: FAST })
-  assert.equal(r2.stats.okPuts - before, 3, 'la segunda vez solo se suben las partes 3, 4 y 5')
+  assert.equal(storage.stats.okPuts - before, 3, 'la segunda vez solo se suben las partes 3, 4 y 5')
   assert.equal(convex.media.size, 1, 'se reutiliza la misma subida del servidor')
   assert.equal(convex.media.get(res.mediaId).uploadStatus, 'done')
 })
 
 test('deduplicado por sha256: lo que ya está arriba no se vuelve a subir', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2)
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
   const dir = await tmpDir()
   const f = await randomFile(dir, 'c.mp3', 2 * MB)
   const meta = { interviewLocalId: 'iv3', kind: 'mix', mimeType: 'audio/mpeg', localRelPath: 'c.mp3' }
   await uploadFile({ callConvex: convex.callConvex, filePath: f, meta, retry: FAST })
-  const puts = r2.stats.puts
+  const puts = storage.stats.puts
   const again = await uploadFile({ callConvex: convex.callConvex, filePath: f, meta, retry: FAST })
   assert.equal(again.alreadyUploaded, true)
-  assert.equal(r2.stats.puts, puts)
+  assert.equal(storage.stats.puts, puts)
 })
 
-test('reintenta ante un 500 de R2 y ante una firma caducada (403)', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2)
+test('reintenta ante un 500 del almacén y ante una firma caducada (403)', async (t) => {
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
   const dir = await tmpDir()
   const f = await randomFile(dir, 'd.webm', 2 * MB)
-  r2.failNext(500, 500, 403)
+  storage.failNext(500, 500, 403)
   const res = await uploadFile({
     callConvex: convex.callConvex, filePath: f, retry: FAST,
     meta: { interviewLocalId: 'iv4', kind: 'mix', mimeType: 'audio/webm', localRelPath: 'd.webm' },
   })
   assert.equal(convex.media.get(res.mediaId).uploadStatus, 'done')
-  assert.equal(r2.stats.puts, 5)
+  assert.equal(storage.stats.puts, 5)
   assert.ok(convex.calls.filter((c) => c.path === 'media:signParts').length >= 2, 'refirma tras el 403')
 })
 
-test('un 400 de R2 no se reintenta sin fin', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2)
+test('un 413 no se reintenta sin fin', async (t) => {
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
   const dir = await tmpDir()
   const f = await randomFile(dir, 'e.webm', 1 * MB)
-  r2.failNext(400)
+  storage.failNext(413)
   await assert.rejects(uploadFile({
     callConvex: convex.callConvex, filePath: f, retry: FAST,
     meta: { interviewLocalId: 'iv5', kind: 'mix', mimeType: 'audio/webm', localRelPath: 'e.webm' },
@@ -147,8 +147,8 @@ test('un 400 de R2 no se reintenta sin fin', async (t) => {
 })
 
 test('la cola sobrevive a un reinicio a mitad de un archivo', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2)
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
   const dir = await tmpDir()
   const files = [
     await randomFile(dir, 'rec/P1/ana_x_iv10.webm', 3 * MB),
@@ -164,14 +164,14 @@ test('la cola sobrevive a un reinicio a mitad de un archivo', async (t) => {
   ])
   // "Se cierra la app" en mitad del vídeo (que va el último: primero el audio).
   let stopping = null
-  r2.setOnPut(({ mediaId, partNumber }) => {
+  storage.setOnPut(({ mediaId, partNumber }) => {
     if (convex.media.get(mediaId)?.kind === 'video' && partNumber === 3 && !stopping) stopping = first.q.stop()
   })
   first.q.start()
   await until(() => stopping !== null)
   await stopping
-  r2.setOnPut(null)
-  const putsBefore = r2.stats.okPuts
+  storage.setOnPut(null)
+  const putsBefore = storage.stats.okPuts
   assert.equal(first.q.list().filter((i) => i.status === 'done').length, 2)
 
   const second = makeQueue(dir, convex)
@@ -182,9 +182,9 @@ test('la cola sobrevive a un reinicio a mitad de un archivo', async (t) => {
   second.q.start()
   await until(() => second.q.status().state === 'idle' && second.q.list().every((i) => i.status === 'done'))
   await second.q.stop()
-  // La parte 3 llegó a R2 justo cuando se cerró: según quién gane la carrera se
+  // La parte 3 llegó justo cuando se cerró: según quién gane la carrera se
   // apuntó en Convex o no. Lo que nunca puede pasar es empezar de cero.
-  const diff = r2.stats.okPuts - putsBefore
+  const diff = storage.stats.okPuts - putsBefore
   assert.ok(diff === 3 || diff === 4, `el vídeo sigue desde la parte 3 o 4 de 6 (subió ${diff})`)
   assert.equal([...convex.media.values()].filter((m) => m.kind === 'video').length, 1)
   const ev = second.events.at(-1)
@@ -194,8 +194,8 @@ test('la cola sobrevive a un reinicio a mitad de un archivo', async (t) => {
 })
 
 test('sin sesión espera; grabando se pausa; al acabar sigue', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2)
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
   const dir = await tmpDir()
   const f = await randomFile(dir, 'rec/a_x_iv20.webm', 4 * MB)
   const { q, events } = makeQueue(dir, null)
@@ -207,7 +207,7 @@ test('sin sesión espera; grabando se pausa; al acabar sigue', async (t) => {
   q.setRecording(true)
   q.setCallConvex(convex.callConvex)
   await new Promise((r) => setTimeout(r, 200))
-  assert.equal(r2.stats.puts, 0, 'nada sube mientras se graba')
+  assert.equal(storage.stats.puts, 0, 'nada sube mientras se graba')
   assert.equal(q.status().pausedBy, 'recording')
   assert.equal(q.status().state, 'paused')
 
@@ -218,29 +218,29 @@ test('sin sesión espera; grabando se pausa; al acabar sigue', async (t) => {
 })
 
 test('grabar a mitad de una subida la deja esperando entre partes', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2)
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
   const dir = await tmpDir()
   const f = await randomFile(dir, 'rec/a_x_iv21_video.webm', 5 * MB)
   const { q } = makeQueue(dir, convex)
   await q.load()
-  r2.setOnPut(({ partNumber }) => { if (partNumber === 2) q.setRecording(true) })
+  storage.setOnPut(({ partNumber }) => { if (partNumber === 2) q.setRecording(true) })
   q.start()
   await q.enqueue([{ filePath: f, interviewLocalId: 'iv21', kind: 'video', localRelPath: 'a_x_iv21_video.webm' }])
-  await until(() => q.status().pausedBy === 'recording' && r2.stats.okPuts === 2)
+  await until(() => q.status().pausedBy === 'recording' && storage.stats.okPuts === 2)
   await new Promise((r) => setTimeout(r, 200))
-  assert.equal(r2.stats.okPuts, 2)
-  r2.setOnPut(null)
+  assert.equal(storage.stats.okPuts, 2)
+  storage.setOnPut(null)
   q.setRecording(false)
   await until(() => q.list()[0].status === 'done')
   await q.stop()
-  assert.equal(r2.stats.okPuts, 5)
+  assert.equal(storage.stats.okPuts, 5)
 })
 
 test('si la entrevista aún no está en Convex, reintenta más tarde', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
+  const storage = await startFakeStorage(); t.after(storage.close)
   const known = new Set()
-  const convex = createFakeConvex(r2, { knownInterviews: known })
+  const convex = createFakeConvex(storage, { knownInterviews: known })
   const dir = await tmpDir()
   const f = await randomFile(dir, 'x_iv30.webm', 1 * MB)
   const { q } = makeQueue(dir, convex)
@@ -254,9 +254,9 @@ test('si la entrevista aún no está en Convex, reintenta más tarde', async (t)
   await q.stop()
 })
 
-test('sin R2 configurado en la nube: error claro, sin reintentos solos', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2, { storageConfigured: false })
+test('sin almacenamiento configurado en la nube: error claro, sin reintentos solos', async (t) => {
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage, { storageConfigured: false })
   const dir = await tmpDir()
   const f = await randomFile(dir, 'z_iv32.webm', 1 * MB)
   const { q } = makeQueue(dir, convex)
@@ -271,8 +271,8 @@ test('sin R2 configurado en la nube: error claro, sin reintentos solos', async (
 })
 
 test('un archivo que ya no existe queda en error sin reintentos', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2)
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
   const dir = await tmpDir()
   const f = await randomFile(dir, 'y_iv31.webm', 1 * MB)
   const { q } = makeQueue(dir, null)
@@ -287,7 +287,7 @@ test('un archivo que ya no existe queda en error sin reintentos', async (t) => {
 })
 
 test('migración: plan con huérfanos, duplicados y externos, y ejecución sin tocar nada', async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
+  const storage = await startFakeStorage(); t.after(storage.close)
   const dir = await tmpDir()
   const root = path.join(dir, 'Documentos', 'CallTranscriber')
   const id1 = 'aaaaaaaa-1111-4111-8111-111111111111'
@@ -349,7 +349,7 @@ test('migración: plan con huérfanos, duplicados y externos, y ejecución sin t
   assert.equal(plan.totals.bytes, 6 * MB)
   assert.equal(plan.totals.byKind.video.bytes, 3 * MB)
 
-  const convex = createFakeConvex(r2)
+  const convex = createFakeConvex(storage)
   const { q } = makeQueue(dir, convex)
   await q.load()
   q.start()
@@ -367,8 +367,8 @@ test('migración: plan con huérfanos, duplicados y externos, y ejecución sin t
 const hasFfmpeg = fs.existsSync(ffmpegPath)
 
 test('vídeo pesado: se comprime a un temporal, sube el mp4 y el original no se toca', { skip: !hasFfmpeg }, async (t) => {
-  const r2 = await startFakeR2(); t.after(r2.close)
-  const convex = createFakeConvex(r2)
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
   const dir = await tmpDir()
   const input = path.join(dir, 'rec', 'Ana_x_iv40_video.webm')
   await fsp.mkdir(path.dirname(input), { recursive: true })

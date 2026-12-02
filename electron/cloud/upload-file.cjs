@@ -1,9 +1,8 @@
-// ── Subida de un archivo a R2, por partes y reanudable ───────────────────────
+// ── Subida de un archivo a Convex, por partes y reanudable ───────────────────
 //
-// Los bytes nunca pasan por Convex: Convex solo firma direcciones PUT de R2
-// (multipart de S3) y apunta qué partes están ya arriba. Por eso este módulo no
-// sabe nada de sesiones ni de tokens: recibe `callConvex(kind, path, args)` ya
-// preparado (lo monta la capa de sesión, frente B) y un `fetch`.
+// Convex da una dirección de subida por parte y apunta qué partes están ya
+// arriba. Este módulo no sabe nada de sesiones ni de tokens: recibe
+// `callConvex(kind, path, args)` ya preparado (capa de sesión) y un `fetch`.
 //
 // Dos cosas que lo explican casi todo:
 //  1. Se reanuda desde lo que dice el SERVIDOR (`partsDone`), no desde un estado
@@ -18,18 +17,14 @@ const crypto = require('node:crypto')
 
 const DEFAULT_PART_SIZE = 8 * 1024 * 1024
 
-// Qué tipo de función de Convex es cada una. El contrato solo dice "acción" de
-// signParts; startUpload, complete y abort tienen que hablar con R2 (crear,
-// cerrar o cancelar el multipart), y desde Convex eso solo se puede en una
-// acción. Si el frente A las deja como mutación con un scheduler por detrás,
-// basta con cambiar esta tabla: la API HTTP de Convex no deja llamar a una
-// acción por /api/mutation ni al revés.
+// Qué tipo de función de Convex es cada una: la API HTTP de Convex no deja
+// llamar a una acción por /api/mutation ni al revés.
 const MEDIA_FN = {
-  startUpload: 'action',
-  signParts: 'action',
+  startUpload: 'mutation',
+  signParts: 'mutation',
   completePart: 'mutation',
-  complete: 'action',
-  abort: 'action',
+  complete: 'mutation',
+  abort: 'mutation',
 }
 
 /** sha256 en hex leyendo el archivo a trozos. `onBytes(leidos)` para el progreso. */
@@ -92,17 +87,18 @@ async function readPart(handle, partNumber, partSize, totalBytes) {
 }
 
 /**
- * PUT de una parte a su URL firmada. Devuelve el ETag que R2 necesita para
- * cerrar el multipart. Un 403 suele ser una firma caducada (valen 1 hora y una
- * subida lenta de un vídeo grande puede pasar de ahí): se marca para refirmar.
+ * POST de una parte a su dirección. Devuelve el id que le da Convex. Las
+ * direcciones valen 1 hora y una subida lenta puede pasar de ahí, así que
+ * cualquier 4xx se reintenta con una dirección nueva (menos el 413, que es
+ * que no cabe).
  */
-async function putPart(fetchImpl, url, body, signal) {
+async function postPart(fetchImpl, url, body, signal) {
   let res
   try {
     res = await fetchImpl(url, {
-      method: 'PUT',
+      method: 'POST',
       body,
-      headers: { 'Content-Length': String(body.length) },
+      headers: { 'Content-Type': 'application/octet-stream' },
       signal,
     })
   } catch (err) {
@@ -111,18 +107,15 @@ async function putPart(fetchImpl, url, body, signal) {
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    const err = new UploadError(`R2 respondió ${res.status} ${text.slice(0, 200)}`, {
-      retryable: res.status >= 500 || res.status === 429 || res.status === 403 || res.status === 408,
+    const err = new UploadError(`Convex respondió ${res.status} ${text.slice(0, 200)}`, {
+      retryable: res.status !== 413,
       status: res.status,
     })
     throw err
   }
-  // Algunas pasarelas lo devuelven sin comillas; R2 acepta las dos formas, pero
-  // se guarda tal cual venga para no cambiar lo que firmó el servidor.
-  const etag = res.headers.get('etag')
-  if (!etag) throw new UploadError('R2 no devolvió ETag (¿falta exponerlo en CORS?)', { retryable: false })
-  await res.arrayBuffer().catch(() => {})
-  return etag
+  const { storageId } = await res.json().catch(() => ({}))
+  if (!storageId) throw new UploadError('Convex no devolvió el id de la parte')
+  return storageId
 }
 
 /**
@@ -198,10 +191,10 @@ async function uploadFile({
       if (!urls.has(partNumber)) await sign(pending.slice(i, i + SIGN_BATCH))
 
       const body = await readPart(handle, partNumber, partSize, bytes)
-      let etag
+      let storageId
       for (let attempt = 1; ; attempt++) {
         try {
-          etag = await putPart(fetchImpl, urls.get(partNumber), body, signal)
+          storageId = await postPart(fetchImpl, urls.get(partNumber), body, signal)
           break
         } catch (err) {
           if (err?.name === 'AbortError') throw err
@@ -210,10 +203,10 @@ async function uploadFile({
           // no se amontonan todos en el mismo segundo en que vuelve.
           const delay = Math.min(maxDelayMs, baseDelayMs * 2 ** (attempt - 1)) * (0.75 + Math.random() * 0.5)
           await sleep(delay, signal)
-          if (err.status === 403) await sign([partNumber])
+          if (err.status >= 400 && err.status < 500) await sign([partNumber])
         }
       }
-      await callConvex(MEDIA_FN.completePart, 'media:completePart', { mediaId, partNumber, etag })
+      await callConvex(MEDIA_FN.completePart, 'media:completePart', { mediaId, partNumber, storageId })
       bytesDone += body.length
       onProgress?.({ phase: 'uploading', bytesDone, bytesTotal: bytes })
     }
