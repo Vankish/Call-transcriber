@@ -123,14 +123,15 @@ async function main() {
     await queue.load()
     queue.start()
     await queue.enqueue([
-      { filePath: audio, interviewLocalId: 'i5', kind: 'mix', localRelPath: 'Ventas Q4/grabacion-inventada.webm' },
+      { filePath: audio, interviewLocalId: 'i119', kind: 'mix', localRelPath: 'Ventas Q4/grabacion-inventada.webm' },
     ])
     const t0 = Date.now()
     while (queue.list()[0].status !== 'done' && Date.now() - t0 < 60_000) await new Promise((r) => setTimeout(r, 100))
     assert.equal(queue.list()[0].status, 'done', queue.list()[0].lastError)
     await queue.stop()
-    const i5 = (await session.callConvex('query', 'viewer:myInterviews', {})).find((x) => x.sessionName === 'Llamada 5')
-    const files = await session.callConvex('query', 'media:listForInterview', { interviewId: i5._id })
+    // `myInterviews` da las 100 últimas en llegar de cada carpeta y aquí hay 120: las primeras no salen.
+    const i119 = (await session.callConvex('query', 'viewer:myInterviews', {})).find((x) => x.sessionName === 'Llamada 119')
+    const files = await session.callConvex('query', 'media:listForInterview', { interviewId: i119._id })
     const play = await session.callConvex('mutation', 'media:playbackUrl', { mediaId: files[0]._id })
     const got = []
     for (let at = 0; at < bytes.length;) {
