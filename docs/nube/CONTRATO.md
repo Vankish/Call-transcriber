@@ -11,11 +11,11 @@ cuenta: anótalo en tu informe y se decide al juntar.**
 - **App de escritorio (Electron).** Graba, transcribe y resume en el PC, como siempre. El
   PC sigue siendo el original: si la nube falla o no hay sesión, la app funciona igual que
   hoy. Encima de eso, sincroniza una copia con la nube.
-- **Convex.** Base de datos, cuentas y permisos. Un proyecto de Convex propio, separado del
-  CRM de Orbit.
+- **Convex.** Base de datos, cuentas, permisos, archivos y la propia web. Un proyecto de
+  Convex propio, separado del CRM de Orbit, en Irlanda (`aws-eu-west-1`).
 - **Almacén de archivos de Convex.** Audio y vídeo, en trozos de 8 MB. Nunca se da la
   dirección directa de Convex (no caduca): se ven por `/media/<permiso>`.
-- **Web (`web/`).** Página estática para coaches y clientes. Vídeo con la transcripción al
+- **Web (`web/`).** Página estática para coaches y clientes, servida desde `.convex.site`. Vídeo con la transcripción al
   lado, comentarios por segundo y la página del enlace del cliente.
 
 Lo que no cambia: las claves de IA siguen en el `config.json` local, la transcripción y el
@@ -47,7 +47,8 @@ pasar por ahí.
   `localId`; la web trabaja con los `_id` de Convex.
 - Fechas en milisegundos. El escritorio guarda texto ISO: convierte la capa de
   sincronización.
-- Borrar es poner `deletedAt`. Las consultas de la web filtran lo borrado.
+- Borrar es poner `deletedAt` (y `purgeAfter`, para el borrado definitivo). Las consultas de
+  la web filtran lo borrado. Ver **Borrado**.
 
 ## Funciones
 
@@ -141,14 +142,44 @@ Todas son mutaciones, salvo `listForInterview`.
 - `media.playbackUrl({ mediaId, shareToken? })` → `{ url, expiresAt }`. Permiso de 1 hora;
   comprueba acceso (member con lectura, o enlace de cliente válido) y apunta en `accessLog`.
 - `GET /media/<permiso>` con `Range`: sirve como mucho hasta el final del trozo y vuelve a
-  comprobar el acceso cada vez. Revocar corta lo que ya estaba abierto.
+  comprobar el acceso cada vez. Revocar o borrar corta lo que estaba abierto en el siguiente
+  trozo; lo que el navegador ya había descargado no se puede retirar.
 
 Si la llamada aún no está sincronizada, `startUpload` responde `not_found`: la cola reintenta
-más tarde. Se rinde con `invalid_argument`, `too_large`, `forbidden` y `read_only`.
-Una limpieza diaria borra permisos caducados y trozos que nadie apuntó.
+más tarde, hasta 8 veces por archivo. Se rinde a la primera con `invalid_argument`,
+`too_large`, `forbidden`, `read_only` y con el archivo que ya no está en el PC.
+`media.cleanup` (cada día, 3:30 UTC) borra los permisos caducados y los trozos que nadie
+apuntó, salvo los de la web publicada (`siteFile`).
 
 `localRelPath` es la ruta dentro de `Documentos\CallTranscriber`, con la carpeta: es lo que
 mantiene la estructura de carpetas al descargar en otro PC.
+
+### Borrado
+
+- `sync.markDeleted` oculta en el momento y apunta `purgeAfter` a **7 días**, contados con el
+  reloj del servidor desde que el borrado llega a la nube (un PC sin conexión lo manda después).
+- `purge.run` (interna, cada noche a las 3:00 UTC) reparte lo vencido, hasta 100 filas por
+  tabla y noche: `purge.interview` para llamadas y `purge.parent` para perfiles y carpetas, que
+  arrastra lo que tienen dentro.
+- De una llamada se **borran** transcripción, comentarios, enlaces, visitas (`accessLog`) y los
+  trozos de audio y vídeo. Si otra llamada viva usa los mismos trozos, esos se quedan.
+- Las filas de `interview`, `candidate`, `project` y `media` **no se borran, se vacían** (nombres,
+  contacto, notas, CRM, resumen, ruta del archivo): así un PC atrasado se entera y no las
+  resucita. Conservan ids, fechas y campos técnicos: duración, estados (también
+  `candidateStatus`), consentimiento, y tamaño y hash del archivo.
+- Para recuperar algo dentro del plazo hay que quitar `deletedAt` y `purgeAfter` desde el panel
+  de Convex, en cada fila borrada. No hay botón.
+- Un archivo sustituido o una subida cancelada sueltan sus trozos enseguida, sin esperar 7 días.
+- `comment.remove` solo oculta el comentario: su texto se borra cuando se purga la llamada.
+- El escritorio no borra nada arriba mientras su archivo de datos esté **vacío del todo** (podría
+  estar dañado). El borrado sube en cuanto vuelve a haber algo; si no, se hace desde el panel.
+- No hay función para cerrar una cuenta ni para borrar un espacio: se hace desde el panel.
+
+### Publicar la web
+
+`scripts/publicar-web.mjs` compila la web y la sube con `site.uploadUrl` y `site.publish`
+(internas, hace falta acceso al despliegue). `site.publish` cambia de golpe las filas de
+`siteFile` (`path`, `storageId`, `contentType`) y borra la versión anterior. `siteHttp.ts` la sirve.
 
 ### Web: ver y comentar
 
@@ -193,10 +224,11 @@ español, solo para cuando la interfaz no conoce el código. La web los traduce 
 
 Códigos: `unauthenticated`, `not_found`, `forbidden`, `read_only`, `no_workspace`,
 `workspace_required`, `invalid_argument`, `batch_too_large`, `already_member`,
-`owner_locked`, `not_pending`, `too_large`, `upload_state`, `storage_error`,
+`owner_locked`, `not_pending`, `too_large`, `upload_state`,
 `not_configured` (falta `WEB_URL`), `rate_limited`, `invalid_redirect`, y los de entrar con contraseña:
 `invalid_credentials`, `account_exists`, `too_many_attempts`, `weak_password` (mínimo 8
-caracteres).
+caracteres). `storage_error` y `storage_not_configured` siguen declarados, pero el servidor ya no
+los lanza.
 
 Los de contraseña existen porque Convex Auth lanza errores normales y, en producción, Convex
 cambia su texto por "Server Error": sin `code`, la app no distinguiría "contraseña mal" de
@@ -219,8 +251,8 @@ http://localhost:3000/convex-auth` y escucha la vuelta en su servidor local. El 
 - `/personas`: invitar y gestionar coaches y compañeros (solo owner/admin; si se administra
   más de un espacio, se elige cuál arriba a la derecha)
 
-Es una web de una sola página: el servidor tiene que devolver `index.html` para cualquier
-ruta (ver `PUESTA-EN-MARCHA.md`).
+Es una web de una sola página: `siteHttp.ts` devuelve `index.html` para cualquier ruta sin
+extensión. `/api/auth/...`, `/.well-known/...` y `/media/...` van antes (`convex/http.ts`).
 
 ## Dónde vive cada cosa
 
@@ -241,7 +273,7 @@ otra, dilo en el informe en vez de instalarla: los frentes trabajan en copias se
 ## Variables
 
 En el despliegue de Convex: `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `SITE_URL`,
-`JWT_PRIVATE_KEY`, `JWKS`, `WEB_URL`.
+`JWT_PRIVATE_KEY`, `JWKS`, `WEB_URL`. `CONVEX_SITE_URL` y `CONVEX_CLOUD_URL` las pone Convex.
 
 En la app y la web, solo la dirección pública: `VITE_CONVEX_URL`. Ninguna clave va en el
 código ni en el repositorio.

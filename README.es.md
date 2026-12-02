@@ -127,6 +127,15 @@ tuvieras en local se sube solo.
 (~32 MB) entra; uno de dos horas, no. El **vídeo nunca se sube**: pesa unos 300 MB por
 entrevista y llenaría el gigabyte con dos.
 
+### Nube con web para coaches y clientes (Convex)
+
+También se puede compilar con una nube aparte, en tu propio proyecto de
+[Convex](https://convex.dev): sube una copia de las llamadas, **con audio y vídeo**, y publica
+una web donde los coaches que invites las ven y comentan y los clientes abren un enlace que
+caduca a los 7 días. Lo que borras en la app deja de verse ahí al sincronizar y se elimina
+definitivamente a los 7 días. De momento solo sube: no descarga a un segundo ordenador. Cómo montarla:
+[`docs/nube/PUESTA-EN-MARCHA.md`](docs/nube/PUESTA-EN-MARCHA.md).
+
 ## Privacidad
 
 Estás grabando a personas en un proceso de selección, así que conviene saber exactamente
@@ -136,9 +145,12 @@ por dónde pasan sus datos:
   hayas elegido. Todos los incluidos por defecto tienen los servidores en **Estados
   Unidos**.
 - **El texto de la entrevista** sale hacia el proveedor de resumen.
-- **El vídeo** nunca sale de tu ordenador.
+- **El vídeo** no sale de tu ordenador, salvo que compiles con la nube de Convex e inicies
+  sesión en ella.
 - **Tus claves de IA** se guardan solo en el `config.json` local de la instalación.
-- Si activas la nube, los datos y los audios que subas van a **tu** proyecto de Supabase.
+- Si activas la sincronización, los datos y los audios que subas van a **tu** proyecto de
+  Supabase. Con la nube de Convex, los datos, el audio y el vídeo van a **tu** proyecto de
+  Convex.
 
 En [`legal/`](legal/) hay borradores de política de privacidad, consentimiento del
 candidato, contrato de encargo (DPA) y política de retención. **Son borradores y necesitan
