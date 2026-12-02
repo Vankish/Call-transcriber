@@ -127,6 +127,16 @@ anything you already had locally is uploaded automatically.
 two-hour one doesn't. **Video is never uploaded**: it's about 300 MB per interview and two
 of them would fill the gigabyte.
 
+### Cloud with a website for coaches and clients (Convex)
+
+You can also build the app with a separate cloud, in your own [Convex](https://convex.dev)
+project: it uploads a copy of your calls, **including audio and video**, and publishes a
+website where the coaches you invite can watch and comment on them, and clients open a link
+that expires after 7 days. Whatever you delete in the app disappears from there when it syncs
+and is permanently removed 7 days later. For now it only uploads: it doesn't download to a second
+computer. How to set it up (in Spanish):
+[`docs/nube/PUESTA-EN-MARCHA.md`](docs/nube/PUESTA-EN-MARCHA.md).
+
 ## Privacy
 
 You're recording people during a hiring process, so it's worth knowing exactly where their
@@ -135,10 +145,11 @@ data goes:
 - **The audio recording** leaves your computer for the transcription provider you chose.
   All the providers included by default have their servers in the **United States**.
 - **The interview text** goes to the summary provider.
-- **Video** never leaves your computer.
+- **Video** doesn't leave your computer, unless you build with the Convex cloud and sign in to
+  it.
 - **Your AI keys** are stored only in the installation's local `config.json`.
-- If you enable the cloud, the data and audio you upload go to **your own** Supabase
-  project.
+- If you enable syncing, the data and audio you upload go to **your own** Supabase project.
+  With the Convex cloud, the data, audio and video go to **your own** Convex project.
 
 [`legal/`](legal/) contains drafts of a privacy policy, a candidate consent form, a data
 processing agreement (DPA) and a retention policy. **They are in Spanish, written with

@@ -8,7 +8,7 @@ Este texto debe presentarse y/o leerse al candidato **antes** de iniciar la grab
 
 ## Versión corta (para mostrar en la aplicación junto a un checkbox)
 
-> Vamos a **grabar esta entrevista en audio [y vídeo de la pantalla]** para transcribirla y elaborar un resumen de evaluación con ayuda de inteligencia artificial. El tratamiento lo realiza **[NOMBRE DE LA EMPRESA]** como responsable, con el fin de gestionar este proceso de selección. La grabación se procesará mediante el proveedor de inteligencia artificial **[PROVEEDOR, p. ej. ElevenLabs o Groq — servidores en EE.UU.]** y se guardará en la nube de la aplicación (**Convex**, [REGIÓN, p. ej. Unión Europea]), donde podrán verla las personas que participan en el proceso (**coaches** y la **empresa cliente**). Se aplican las garantías legales correspondientes (Cláusulas Contractuales Tipo). Puedes ejercer tus derechos de acceso, rectificación, supresión, oposición, portabilidad y limitación, y **retirar este consentimiento en cualquier momento**, escribiendo a **[EMAIL DE CONTACTO]**. Más información en nuestra Política de Privacidad.
+> Vamos a **grabar esta entrevista en audio [y vídeo de la pantalla]** para transcribirla y elaborar un resumen de evaluación con ayuda de inteligencia artificial. El tratamiento lo realiza **[NOMBRE DE LA EMPRESA]** como responsable, con el fin de gestionar este proceso de selección. La grabación se procesará mediante el proveedor de inteligencia artificial **[PROVEEDOR, p. ej. ElevenLabs o Groq — servidores en EE.UU.]** y se guardará en la nube de la aplicación (**Convex**, con servidores en la Unión Europea — Irlanda), donde podrán verla las personas que participan en el proceso (**coaches** y la **empresa cliente**). Se aplican las garantías legales correspondientes (Cláusulas Contractuales Tipo). Puedes ejercer tus derechos de acceso, rectificación, supresión, oposición, portabilidad y limitación, y **retirar este consentimiento en cualquier momento**, escribiendo a **[EMAIL DE CONTACTO]**. Más información en nuestra Política de Privacidad.
 >
 > ☐ **He sido informado/a y consiento la grabación, transcripción, análisis y almacenamiento de esta entrevista.**
 
@@ -38,12 +38,9 @@ Sobre tu **consentimiento** para la grabación y sobre el **interés legítimo**
 **¿Quién más interviene?**
 La transcripción y el resumen se realizan mediante los proveedores de inteligencia artificial que la Empresa tenga configurados en la aplicación —**[PROVEEDOR DE TRANSCRIPCIÓN]** y **[PROVEEDOR DE RESUMEN]**—. Todos los que la aplicación incluye por defecto (ElevenLabs, Groq, OpenAI, Deepgram, Anthropic) tienen sus servidores en **Estados Unidos**, lo que implica una **transferencia internacional de datos** amparada en las **Cláusulas Contractuales Tipo** de la Comisión Europea.
 
-La grabación (audio y vídeo), la transcripción, el resumen, tus datos de contacto y los comentarios se guardan en la nube de la aplicación:
+La grabación (audio y vídeo), la transcripción, el resumen, tus datos de contacto y los comentarios se guardan en la nube de la aplicación, en **Convex**, con servidores en la **Unión Europea (Irlanda)**.
 
-- **Convex** guarda los datos de texto (ficha, transcripción, resumen, comentarios) y las cuentas de acceso. Región: **[REGIÓN DE CONVEX, p. ej. UE — Irlanda]**.
-- **Convex** guarda también los archivos de audio y vídeo, en la misma región.
-
-Ambas empresas son estadounidenses; aunque los datos se alojen en la UE, su personal o sus proveedores pueden acceder desde Estados Unidos, lo que también se ampara en las Cláusulas Contractuales Tipo y, en su caso, en el Marco de Privacidad de Datos UE-EE.UU.
+Convex es una empresa estadounidense; aunque los datos se alojen en la UE, su personal o sus proveedores pueden acceder desde Estados Unidos, lo que también se ampara en las Cláusulas Contractuales Tipo y, en su caso, en el Marco de Privacidad de Datos UE-EE.UU.
 
 **¿Quién puede ver la entrevista?**
 - Las personas de la Empresa que llevan el proceso.
@@ -57,7 +54,7 @@ No. El informe de IA es solo una **ayuda**. La decisión final la toma siempre u
 La Empresa conserva la grabación y los textos **mientras sigan siendo necesarios** para este proceso de selección y, si lo consientes, para futuros procesos; revisa periódicamente si siguen siéndolo y los suprime cuando dejan de serlo o cuando tú lo pidas. Detalle en nuestra Política de Retención: **[PLAZO O CRITERIO DECIDIDO]**.
 
 **¿Cuáles son tus derechos?**
-Puedes ejercer en cualquier momento tus derechos de **acceso, rectificación, supresión, oposición, portabilidad y limitación**, así como **retirar este consentimiento** (lo que no afecta a la licitud del tratamiento ya realizado). Si pides la supresión, se borran la grabación, los textos y los comentarios de la nube y del equipo de la Empresa, y se anulan los enlaces compartidos. Para ello, escribe a **[EMAIL DE CONTACTO]**. También puedes reclamar ante la **Agencia Española de Protección de Datos (www.aepd.es)**.
+Puedes ejercer en cualquier momento tus derechos de **acceso, rectificación, supresión, oposición, portabilidad y limitación**, así como **retirar este consentimiento** (lo que no afecta a la licitud del tratamiento ya realizado). Si pides la supresión, se borran la grabación, los textos y los comentarios del equipo de la Empresa y de la nube, y se anulan los enlaces compartidos. En la nube dejan de verse en el momento y se eliminan definitivamente a los 7 días; queda solo un registro interno con identificadores, fechas y datos técnicos, sin tu nombre, tus datos de contacto, tu voz ni tu imagen. Para ello, escribe a **[EMAIL DE CONTACTO]**. También puedes reclamar ante la **Agencia Española de Protección de Datos (www.aepd.es)**.
 
 **Tu decisión**
 La grabación es **voluntaria**. Si no deseas ser grabado/a, podemos realizar la entrevista sin grabación; comunícalo al entrevistador. También puedes aceptar el audio y pedir que **no se grabe el vídeo**.

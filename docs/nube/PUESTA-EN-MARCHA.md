@@ -20,7 +20,7 @@ secreto: direcciones y nombres. Te harán falta varias veces:
 
 - La dirección de tu Convex (acaba en `.convex.cloud`)
 - La dirección "site" de tu Convex (acaba en `.convex.site`)
-- La dirección de tu web (por ejemplo `https://llamadas.tuempresa.com`)
+  Es también la dirección de tu web.
 
 ---
 
@@ -88,7 +88,7 @@ una por una (botón **Add**). El nombre exacto a la izquierda y el valor a la de
 |---|---|
 | `JWT_PRIVATE_KEY` | El primer valor del paso 1.3, entero. |
 | `JWKS` | El segundo valor del paso 1.3, entero. |
-| `SITE_URL` | La dirección de tu web, sin barra al final. Ej.: `https://llamadas.tuempresa.com`. Si aún no la tienes, pon tu `.convex.site`. |
+| `SITE_URL` | La dirección de tu web, sin barra al final: tu `.convex.site`. Ej.: `https://algo-algo-123.eu-west-1.convex.site`. |
 | `WEB_URL` | La misma dirección que `SITE_URL`. Con ella se montan los enlaces para clientes (`…/l/…`). |
 | `AUTH_GOOGLE_ID` | Del paso 3. |
 | `AUTH_GOOGLE_SECRET` | Del paso 3. |
@@ -99,7 +99,7 @@ Puedes ir rellenando según avances: las de Google las tendrás después.
 
 ## 2. Audio y vídeo
 
-No hay que configurar nada: van en el almacén de Convex. El plan gratis incluye 1 GB de
+No hay que configurar nada: van en el almacén de Convex, en la misma región. El plan gratis incluye 1 GB de
 archivos y 1 GB de descargas al mes; para más, plan Starter (pago por uso) en **Billing**.
 
 ---
@@ -112,13 +112,13 @@ archivos y 1 GB de descargas al mes; para más, plan Starter (pago por uso) en *
    "Google Auth Platform → Branding"):
    - Tipo de usuario: **External**.
    - Nombre de la app: `Call Transcriber`. Correo de soporte: el tuyo.
-   - Dominio autorizado: el de tu web (por ejemplo `tuempresa.com`).
+   - Dominio autorizado: si te lo pide, el de tu dirección `.convex.site`.
    - Guarda. Mientras esté en modo "Testing" solo pueden entrar los correos que añadas como
      "Test users"; cuando quieras abrirlo a todos, pulsa **Publish app**. Para entrar solo
      con nombre y correo, normalmente Google no pide revisión.
 4. Menú → **APIs & Services → Credentials** → **Create credentials → OAuth client ID**:
    - Application type: **Web application**. Nombre: `Convex`.
-   - **Authorized JavaScript origins**: la dirección de tu web.
+   - **Authorized JavaScript origins**: la dirección de tu web (tu `.convex.site`).
    - **Authorized redirect URIs**: tu dirección `.convex.site` del paso 1.2 seguida de
      `/api/auth/callback/google`. Ejemplo:
      `https://algo-algo-123.eu-west-1.convex.site/api/auth/callback/google`
@@ -140,8 +140,10 @@ node scripts/publicar-web.mjs algo-algo-123
 ```
 
 Con el nombre de tu despliegue. Compila la web y la publica en tu dirección `.convex.site`,
-que es la que va en `SITE_URL` y `WEB_URL`. Cada vez que cambie la web, se repite. Un dominio
-propio necesita el plan Professional de Convex.
+que es la que va en `SITE_URL` y `WEB_URL` (paso 1.4). Necesita el `npx convex login` del paso
+1.2 y un despliegue en Irlanda: la dirección `eu-west-1` va fija en el script. Cada vez que
+cambie la web, se repite. Un dominio propio necesita el plan Professional de Convex y adaptar
+la configuración: aquí se da por hecho `.convex.site`.
 
 ---
 
@@ -158,7 +160,8 @@ $env:VITE_CONVEX_URL="https://algo-algo-123.eu-west-1.convex.cloud"; npm run pac
 
 El instalador sale en `release/`. `npm run build` guarda la dirección en
 `dist/cloud-config.json`, que es lo que lee la app instalada: si ese archivo tiene
-`127.0.0.1`, has compilado con la dirección de pruebas (ver el aviso del paso 4.1).
+`127.0.0.1`, has compilado con la dirección de pruebas (suele venir de un `.env.local`):
+vuelve a lanzar el comando de arriba entero.
 
 Sin `VITE_CONVEX_URL`, la app se compila como siempre y la pestaña **Configuración → Nube**
 no aparece.
@@ -178,10 +181,30 @@ Con la app instalada y la web publicada:
 5. Sube una grabación con vídeo y ábrela en la web: tiene que reproducirse. Si no,
    mira **Usage** en Convex: puede que se haya llenado el plan.
 6. En una llamada, **Compartir con el cliente**: crea un enlace y ábrelo en incógnito.
+7. Borra en la app una llamada de prueba (que no sea lo único que tienes) y sincroniza: tiene
+   que desaparecer de la web y su enlace dejar de abrir.
 
-## 7. Lo que falta rellenar fuera de aquí
+> **Cuidado con las invitaciones.** Al crear una cuenta con contraseña no se comprueba que el
+> correo sea de quien la crea. Invita solo a personas de confianza y revisa quién hay en
+> **Personas**.
 
-- En `legal/`, los textos tienen huecos entre corchetes (región de Convex,
-  plazo de retención…). Con lo de esta guía: Convex en **UE, aws-eu-west-1 (Irlanda)**.
+## 7. Qué pasa al borrar
+
+Lo que borras en la app deja de verse en la nube en cuanto sincroniza. El borrado definitivo lo
+hace Convex solo, la noche en que se cumplen **7 días** (lo ves en el panel, en **Schedules →
+Cron Jobs**). Se van textos, comentarios, enlaces, audio y vídeo; queda una fila vacía con
+identificadores, fechas y datos técnicos. Del PC, en cambio, los archivos se borran al momento.
+
+Si te equivocas, dentro de esos 7 días se puede recuperar en el panel, en **Data**: quita
+`deletedAt` y `purgeAfter` de la fila del proyecto, del perfil y de cada llamada.
+
+Dos cosas que la app no hace sola: si borras lo **último** que quedaba en el PC, la nube no se
+toca hasta que crees otra carpeta y se sincronice; y para cerrar una cuenta hay que borrar sus datos a mano desde el panel.
+El detalle está en `CONTRATO.md`, apartado **Borrado**.
+
+## 8. Lo que falta rellenar fuera de aquí
+
+- En `legal/`, los textos tienen huecos entre corchetes (empresa, contactos, proveedores de IA,
+  plazos de retención…). La región ya está puesta: Convex en **UE, aws-eu-west-1 (Irlanda)**.
 - Los textos legales los tiene que revisar alguien con conocimientos de protección de datos
   antes de usarlos con candidatos reales.

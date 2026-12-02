@@ -34,13 +34,13 @@ El tratamiento tiene por finalidad permitir al Responsable gestionar y evaluar c
 - la puesta a disposición de las entrevistas a **coaches** autorizados por el Responsable (que pueden verlas, escucharlas y comentarlas) y a la **empresa cliente** del proceso mediante enlaces privados con caducidad.
 
 ### 4. Tipo de datos personales
-- Datos identificativos y de contacto del candidato: nombre, email, teléfono, cargo.
+- Datos identificativos y de contacto del candidato: nombre, email, teléfono, cargo; notas, valoración y, en carpetas de clientes, datos del trato.
 - Datos de voz (grabación de audio).
 - **Imagen** del candidato y de los demás participantes (grabación de vídeo de la pantalla, cuando se graba).
 - Contenido de la entrevista (transcripción y resumen), que puede incluir datos sobre trayectoria, formación y situación personal.
 - Comentarios de los coaches sobre la entrevista.
-- Datos de los usuarios de la aplicación (reclutadores y coaches): nombre, email, empresa, credenciales de acceso (contraseña cifrada o identificador de la cuenta de Google) y registros de sesión.
-- Datos técnicos de quien abre un enlace compartido (dirección IP, registros de acceso).
+- Datos de los usuarios de la aplicación (reclutadores y coaches): nombre, email, empresa, credenciales de acceso (contraseña guardada como hash o identificador de la cuenta de Google) y registros de sesión.
+- Registro de aperturas y reproducciones de los enlaces compartidos (fecha y enlace). La aplicación no guarda la dirección IP, aunque el proveedor de nube puede tratarla en sus registros técnicos.
 
 > El servicio **no está destinado** al tratamiento de categorías especiales de datos (art. 9 RGPD). El Responsable se compromete a no introducir intencionadamente dichos datos. La voz y la imagen se tratan para grabar la entrevista, **no** para identificar a nadie por medios biométricos.
 
@@ -68,31 +68,33 @@ El Responsable **autoriza** al Encargado a recurrir a los siguientes subencargad
 |---|---|---|
 | **[PROVEEDOR DE TRANSCRIPCIÓN]** (p. ej. ElevenLabs, Groq, OpenAI, Deepgram) | Convierte el audio de la entrevista en texto. | Estados Unidos |
 | **[PROVEEDOR DE RESUMEN]** (p. ej. Groq, OpenAI, Anthropic) | Genera el resumen de evaluación. | Estados Unidos |
-| **Convex** (Convex Labs, Inc., EE.UU.) | Base de datos y cuentas de usuario: proyectos, candidatos, entrevistas, transcripciones, resúmenes, comentarios, enlaces compartidos, credenciales y sesiones. | **[REGIÓN — p. ej. UE, `aws-eu-west-1` (Irlanda)]**. Algunos subencargados de Convex (observabilidad, soporte) están en EE.UU. |
+| **Convex** (Convex Labs, Inc., EE.UU.) | Toda la nube: base de datos (proyectos, candidatos con su contacto, notas, valoración y datos del trato, entrevistas, transcripciones, resúmenes, comentarios y enlaces compartidos), **archivos de audio y vídeo**, cuentas, sesiones, registro de accesos y la web de visualización. | Unión Europea (Irlanda, `aws-eu-west-1`). Algunos subencargados de Convex (observabilidad, soporte) están en EE.UU. |
 | **[PROVEEDOR DE CORREO, si se usa]** | Envío de correos de verificación y de recuperación de contraseña. | [UBICACIÓN] |
 
 Si la cuenta se abre con **Google**, Google interviene solo para identificar al usuario y actúa como responsable independiente de ese inicio de sesión.
 
-El Encargado garantizará que los subencargados queden vinculados por las **mismas obligaciones** de protección de datos mediante contrato (Convex y Cloudflare ofrecen sus propios acuerdos de encargo, que incorporan las Cláusulas Contractuales Tipo). El Encargado informará al Responsable de cualquier **cambio** de subencargados, dando opción a oponerse.
+El Encargado garantizará que los subencargados queden vinculados por las **mismas obligaciones** de protección de datos mediante contrato (Convex ofrece su propio acuerdo de encargo, que incorpora las Cláusulas Contractuales Tipo — a verificar). El Encargado informará al Responsable de cualquier **cambio** de subencargados, dando opción a oponerse.
 
-En lo relativo a los proveedores de IA con servidores en **EE.UU.** —que son todos los que la aplicación incluye por defecto— y a Convex y Cloudflare, que son empresas estadounidenses aunque alojen los datos en la UE, la transferencia internacional se ampara en las **Cláusulas Contractuales Tipo (CCT/SCC)** de la Comisión Europea, en el *EU-U.S. Data Privacy Framework* cuando el proveedor esté certificado, u otro mecanismo de adecuación vigente. El Responsable debe actualizar este anexo cada vez que cambie de proveedor en la aplicación.
+En lo relativo a los proveedores de IA con servidores en **EE.UU.** —que son todos los que la aplicación incluye por defecto— y a Convex, que es una empresa estadounidense aunque aloje los datos en la UE, la transferencia internacional se ampara en las **Cláusulas Contractuales Tipo (CCT/SCC)** de la Comisión Europea, en el *EU-U.S. Data Privacy Framework* cuando el proveedor esté certificado, u otro mecanismo de adecuación vigente. El Responsable debe actualizar este anexo cada vez que cambie de proveedor en la aplicación.
 
 ### 8. Medidas de seguridad
 Las partes aplicarán medidas técnicas y organizativas apropiadas, entre ellas:
 - Cifrado de los datos **en tránsito** (HTTPS/TLS) y **en reposo** en los proveedores de nube.
 - Control de acceso basado en cuentas individuales (correo y contraseña o cuenta de Google) y en permisos por proyecto.
 - **Coaches**: solo acceden a los proyectos para los que el usuario propietario los haya aprobado expresamente, y ese acceso se puede retirar en cualquier momento.
-- **Enlaces para clientes** [PENDIENTE: confirmar con la implementación]: privados, imposibles de adivinar, de solo lectura, con caducidad a los **7 días** y renovables o anulables por el propietario. Los archivos de audio y vídeo se sirven con URL firmadas de corta duración, nunca con un enlace público permanente.
-- Archivos de audio y vídeo en el almacén de **Convex**, servidos solo con un permiso temporal que se comprueba en cada petición.
+- **Enlaces para clientes**: privados, imposibles de adivinar, de solo lectura, con caducidad a los **7 días** y renovables o anulables por el propietario. Solo se guarda el hash del enlace.
+- Archivos de audio y vídeo en el almacén de **Convex**, servidos solo con un permiso temporal de 1 hora que se comprueba en cada petición, nunca con un enlace público permanente.
+- Registro de quién abre cada entrevista y reproduce sus archivos.
+- Borrado en dos pasos: ocultación inmediata y eliminación definitiva a los 7 días.
 - Copia local de las grabaciones en `Documentos/CallTranscriber`, bajo el control y responsabilidad de seguridad del **Responsable** (se recomienda cifrado de disco y control de acceso al equipo).
 - Las **claves de los proveedores de IA** se guardan solo en el equipo del usuario, nunca en la nube.
-- Medidas de los proveedores cloud conforme a sus certificaciones (Convex: SOC 2 Tipo II; Cloudflare: SOC 2 Tipo II, ISO 27001, ISO 27701).
+- Medidas de los proveedores cloud conforme a sus certificaciones (Convex: SOC 2 Tipo II — a verificar).
 - [OTRAS MEDIDAS ESPECÍFICAS A DEFINIR]
 
 > Las certificaciones citadas son de los proveedores, no del Encargado. Cualquier certificación propia deberá acreditarse documentalmente por la parte que la ostente.
 
 ### 9. Devolución o supresión de los datos
-A la finalización del contrato, el Encargado, a elección del Responsable, **devolverá o suprimirá** todos los datos personales y eliminará las copias existentes, salvo que la normativa exija su conservación. La supresión abarcará la base de datos de Convex, los archivos de audio y vídeo guardados en Convex, los enlaces compartidos y los accesos de coaches, y, en lo que corresponda, las copias bajo control del Encargado. Las copias de seguridad de los proveedores se eliminarán conforme a su propio ciclo de retención.
+A la finalización del contrato, el Encargado, a elección del Responsable, **devolverá o suprimirá** todos los datos personales y eliminará las copias existentes, salvo que la normativa exija su conservación. La supresión abarcará la base de datos de Convex, los archivos de audio y vídeo guardados en Convex, los enlaces compartidos y los accesos de coaches, y, en lo que corresponda, las copias bajo control del Encargado. Lo que el Responsable borra desde la aplicación se oculta en el momento y se elimina definitivamente a los 7 días; queda una fila vacía con identificadores internos, fechas y campos técnicos. Las cuentas y los espacios los elimina el Encargado desde el panel de Convex. Las copias de seguridad de los proveedores se eliminarán conforme a su propio ciclo de retención.
 
 Mientras el contrato esté vigente, la conservación se rige por la **Política de Retención** acordada con el Responsable.
 
