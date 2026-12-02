@@ -30,22 +30,23 @@ export const serveMedia = httpAction(async (ctx, request) => {
   const base = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
-    "Cache-Control": "private, max-age=3600",
+    "Cache-Control": "private, no-store",
     "Accept-Ranges": "bytes",
   };
   const deny = (status: number, headers: Record<string, string> = {}) =>
-    new Response(null, { status, headers: { ...base, "Cache-Control": "no-store", ...headers } });
+    new Response(null, { status, headers: { ...base, ...headers } });
 
   const token = new URL(request.url).pathname.slice("/media/".length);
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return deny(404);
   const header = request.headers.get("Range");
   if (/^bytes=-0+$/.test(header?.trim() ?? "")) return deny(416);
   const range = parseRange(header);
-  const found = await ctx.runQuery(internal.media.partForTicket, {
+  const found = await ctx.runMutation(internal.media.partForTicket, {
     tokenHash: await sha256Hex(token),
     start: range?.start ?? 0,
   });
   if (found === null) return deny(404);
+  if (found === "rate_limited") return deny(429, { "Retry-After": "30" });
   if (found.start >= found.bytes) return deny(416, { "Content-Range": `bytes */${found.bytes}` });
   const blob = found.storageId === null ? null : await ctx.storage.get(found.storageId);
   if (blob === null) return deny(404);

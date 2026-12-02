@@ -174,6 +174,40 @@ describe("subida por partes", () => {
   });
 });
 
+test("una subida abandonada se retira y sus trozos se borran", async () => {
+  vi.useFakeTimers();
+  const h = await setup();
+  const o = await h.owner();
+  const { mediaId } = await o.as.mutation(api.media.startUpload, video(SHA_A, PART_SIZE + 10));
+  const storageId = await store(h, "0123456789");
+  await o.as.mutation(api.media.completePart, { mediaId, partNumber: 2, storageId });
+  vi.setSystemTime(Date.now() + 15 * 24 * 60 * 60 * 1000);
+  await h.t.mutation(internal.media.cleanup, {});
+  await h.t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await exists(h, storageId)).toBe(false);
+  expect(await o.as.query(api.media.listForInterview, { interviewId: o.i1 })).toEqual([]);
+});
+
+test("volver a una versión ya subida cancela la que iba a medias", async () => {
+  const h = await setup();
+  const o = await h.owner();
+  const v1 = await uploadSmall(h, o, SHA_A);
+  await o.as.mutation(api.media.startUpload, video(SHA_B, 10));
+  await o.as.mutation(api.media.startUpload, video(SHA_A, 10));
+  const files = await o.as.query(api.media.listForInterview, { interviewId: o.i1 });
+  expect(files.map((f) => f._id)).toEqual([v1.mediaId]);
+});
+
+test("pedir trozos sin parar se corta", async () => {
+  const h = await setup();
+  const o = await h.owner();
+  const { mediaId } = await uploadSmall(h, o, SHA_A);
+  const { url } = await o.as.mutation(api.media.playbackUrl, { mediaId });
+  let last = 0;
+  for (let i = 0; i < 260 && last !== 429; i++) last = (await h.t.fetch(pathOf(url))).status;
+  expect(last).toBe(429);
+});
+
 describe("permisos de archivos", () => {
   const uploaded = async () => {
     const h = await setup();

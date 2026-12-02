@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 
+import { deleteFile } from "./media";
 import { internalMutation, internalQuery } from "./_generated/server";
 
 /** La web publicada. Todo interno: solo lo llama quien tiene acceso al despliegue. */
@@ -18,8 +19,15 @@ export const publish = internalMutation({
   returns: v.null(),
   handler: async (ctx, { files }) => {
     if (!files.some((f) => f.path === "/index.html")) throw new Error("Falta /index.html");
+    const paths = new Set(files.map((f) => f.path));
     for (const old of await ctx.db.query("siteFile").collect()) {
-      await ctx.storage.delete(old.storageId);
+      // Los assets de la versión anterior aguantan una publicación más: quien
+      // acaba de recibir el index.html viejo todavía los va a pedir.
+      if (old.path.startsWith("/assets/") && !old.previous && !paths.has(old.path)) {
+        await ctx.db.patch(old._id, { previous: true });
+        continue;
+      }
+      await deleteFile(ctx, old.storageId);
       await ctx.db.delete(old._id);
     }
     for (const file of files) await ctx.db.insert("siteFile", file);

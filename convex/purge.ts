@@ -12,19 +12,27 @@ import { retire } from "./media";
  */
 export const PURGE_DELAY_MS = 7 * 24 * 60 * 60 * 1000;
 const BATCH = 100;
+const MAX_ROUNDS = 100;
 
 /** Cada noche: reparte lo que ya ha cumplido el plazo, de una en una. */
 export const run = internalMutation({
-  args: {},
+  args: { round: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx) => {
+  handler: async (ctx, { round = 0 }) => {
     const now = Date.now();
+    let more = false;
     for (const table of ["interview", "candidate", "project"] as const) {
       const due = await ctx.db
         .query(table as "interview")
         .withIndex("by_purge_after", (q) => q.gt("purgeAfter", 0).lte("purgeAfter", now))
         .take(BATCH);
+      more ||= due.length === BATCH;
       for (const row of due) {
+        // Recuperada a medias desde el panel: se le quita el plazo.
+        if (row.deletedAt === undefined) {
+          await ctx.db.patch(row._id, { purgeAfter: undefined });
+          continue;
+        }
         const id = row._id as string;
         if (table === "interview") {
           await ctx.scheduler.runAfter(0, internal.purge.interview, { id: row._id });
@@ -32,6 +40,11 @@ export const run = internalMutation({
           await ctx.scheduler.runAfter(0, internal.purge.parent, { table, id });
         }
       }
+    }
+    // Cuando hayan corrido los de este lote, el siguiente. Con margen y tope de
+    // vueltas: si algo falla siempre, se reintenta mañana y no sin fin.
+    if (more && round < MAX_ROUNDS) {
+      await ctx.scheduler.runAfter(60_000, internal.purge.run, { round: round + 1 });
     }
     return null;
   },
@@ -62,9 +75,9 @@ export const interview = internalMutation({
     for (const file of files) {
       if (file.deletedAt === undefined) await retire(ctx, file, "llamada borrada");
       // La ruta lleva el nombre de la persona.
-      await ctx.db.patch(file._id, { localRelPath: "" });
+      await ctx.db.patch(file._id, { localRelPath: "", sha256: "" });
     }
-    await ctx.db.patch(id, { sessionName: "", interviewerName: "", summaryText: "", purgeAfter: undefined });
+    await ctx.db.patch(id, { sessionName: "", interviewerName: "", summaryText: "", durationSec: 0, purgeAfter: undefined });
     return null;
   },
 });
@@ -79,28 +92,42 @@ export const parent = internalMutation({
     const row = id === null ? null : await ctx.db.get(id);
     if (row === null || row.deletedAt === undefined || row.purgeAfter === undefined) return null;
     if (row.purgeAfter > now) return null;
-    const hidden = { deletedAt: row.deletedAt, purgeAfter: now, updatedAt: now };
-
+    // Los hijos que aún se vean se ocultan con el plazo ya cumplido, por lotes, y
+    // el padre solo se vacía cuando no queda ninguno por marcar.
+    const mark = { deletedAt: row.deletedAt, purgeAfter: now, updatedAt: now };
     if (table === "candidate") {
-      const calls = await ctx.db.query("interview").withIndex("by_candidate_id", (q) => q.eq("candidateId", row._id)).collect();
+      const calls = await ctx.db
+        .query("interview")
+        .withIndex("by_candidate_id", (q) => q.eq("candidateId", row._id))
+        .filter((q) => q.eq(q.field("deletedAt"), undefined))
+        .take(BATCH);
       for (const call of calls) {
-        if (call.deletedAt === undefined) await ctx.db.patch(call._id, hidden);
-        if (call.deletedAt === undefined || call.purgeAfter !== undefined) {
-          await ctx.scheduler.runAfter(0, internal.purge.interview, { id: call._id });
-        }
+        await ctx.db.patch(call._id, mark);
+        await ctx.scheduler.runAfter(0, internal.purge.interview, { id: call._id });
+      }
+      if (calls.length === BATCH) {
+        await ctx.scheduler.runAfter(0, internal.purge.parent, { table, id: raw });
+        return null;
       }
       await ctx.db.patch(row._id, {
-        name: "", email: "", phone: "", role: "", notes: "", crm: null, purgeAfter: undefined,
+        name: "", email: "", phone: "", role: "", notes: "", crm: null,
+        candidateStatus: "pendiente", consentGiven: false, consentAt: null, purgeAfter: undefined,
       });
       return null;
     }
     const projectId = ctx.db.normalizeId("project", raw)!;
-    const people = await ctx.db.query("candidate").withIndex("by_project_id", (q) => q.eq("projectId", projectId)).collect();
+    const people = await ctx.db
+      .query("candidate")
+      .withIndex("by_project_id", (q) => q.eq("projectId", projectId))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .take(BATCH);
     for (const person of people) {
-      if (person.deletedAt === undefined) await ctx.db.patch(person._id, hidden);
-      if (person.deletedAt === undefined || person.purgeAfter !== undefined) {
-        await ctx.scheduler.runAfter(0, internal.purge.parent, { table: "candidate", id: person._id });
-      }
+      await ctx.db.patch(person._id, mark);
+      await ctx.scheduler.runAfter(0, internal.purge.parent, { table: "candidate", id: person._id });
+    }
+    if (people.length === BATCH) {
+      await ctx.scheduler.runAfter(0, internal.purge.parent, { table, id: raw });
+      return null;
     }
     await ctx.db.patch(projectId, {
       name: "", company: "", evaluationCriteria: [], interviewers: [], purgeAfter: undefined,

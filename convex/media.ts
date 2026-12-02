@@ -4,7 +4,6 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   internalMutation,
-  internalQuery,
   mutation,
   query,
   type MutationCtx,
@@ -33,6 +32,8 @@ const TICKET_TTL_MS = 60 * 60 * 1000;
 const MAX_PARTS = 1000;
 const MAX_SIGN_PER_CALL = 100;
 const PLAYS_PER_MINUTE = 60;
+// Cada petición lee un trozo entero (8 MB) aunque pida un byte, y eso se paga.
+const PARTS_PER_MINUTE = 120;
 const PURGE_BATCH = 100;
 
 const partCount = (bytes: number) => Math.max(1, Math.ceil(bytes / PART_SIZE));
@@ -86,6 +87,11 @@ const startArgs = {
   durationSec: v.optional(v.number()),
 };
 
+/** Borrar un archivo que ya no está lanza: no debe tumbar el resto del lote. */
+export const deleteFile = async (ctx: Pick<MutationCtx, "db" | "storage">, id: Id<"_storage">) => {
+  if ((await ctx.db.system.get(id)) !== null) await ctx.storage.delete(id);
+};
+
 const partsOf = (db: QueryCtx["db"], mediaId: Id<"media">) =>
   db
     .query("mediaPart")
@@ -132,16 +138,22 @@ export const startUpload = mutation({
       .collect();
     const uploaded = sameHash.filter((m) => m.uploadStatus === "done" && m.deletedAt === undefined);
     const here = uploaded.find((m) => m.interviewId === interview._id && m.kind === args.kind);
-    if (here !== undefined) {
-      return { mediaId: here._id, alreadyUploaded: true, partSize: here.partSize, partsDone: [] };
-    }
-
     const siblings = await ctx.db
       .query("media")
       .withIndex("by_interview_id_and_kind", (q) =>
         q.eq("interviewId", interview._id).eq("kind", args.kind),
       )
       .collect();
+
+    if (here !== undefined) {
+      // El archivo volvió a una versión ya subida: la otra, a medias, sobra.
+      for (const old of siblings) {
+        if (old.deletedAt === undefined && old.uploadStatus !== "done") {
+          await retire(ctx, old, "sustituida por otra subida");
+        }
+      }
+      return { mediaId: here._id, alreadyUploaded: true, partSize: here.partSize, partsDone: [] };
+    }
 
     if (uploaded.length > 0) {
       // El mismo archivo ya subido para otra llamada: se apunta aquí también,
@@ -160,6 +172,7 @@ export const startUpload = mutation({
         uploadStatus: "done",
         partSize: source.partSize,
         createdAt: now,
+        lastActivityAt: now,
         completedAt: now,
       });
       await retireOthers(ctx, siblings, mediaId);
@@ -202,6 +215,7 @@ export const startUpload = mutation({
       uploadStatus: "uploading",
       partSize: PART_SIZE,
       createdAt: now,
+      lastActivityAt: now,
     });
     return { mediaId, alreadyUploaded: false, partSize: PART_SIZE, partsDone: [] };
   },
@@ -252,7 +266,7 @@ export const purgeParts = internalMutation({
       .withIndex("by_media_id_and_part_number", (q) => q.eq("mediaId", ownerId))
       .take(PURGE_BATCH);
     for (const part of parts) {
-      await ctx.storage.delete(part.storageId);
+      await deleteFile(ctx, part.storageId);
       await ctx.db.delete(part._id);
     }
     if (parts.length === PURGE_BATCH) {
@@ -323,11 +337,12 @@ export const completePart = mutation({
       )
       .unique();
     if (previous !== null) {
-      await ctx.storage.delete(previous.storageId);
+      await deleteFile(ctx, previous.storageId);
       await ctx.db.patch(previous._id, { storageId });
     } else {
       await ctx.db.insert("mediaPart", { mediaId, partNumber, storageId });
     }
+    await ctx.db.patch(mediaId, { lastActivityAt: Date.now() });
     return null;
   },
 });
@@ -373,10 +388,11 @@ export const abort = mutation({
 
 /**
  * Limpieza diaria: permisos de reproducción caducados y trozos que llegaron a
- * Convex pero nadie apuntó (la app se cerró justo entonces). Solo se miran los
- * de hace entre 1 y 3 días: a los recientes aún pueden apuntarlos.
+ * Convex pero nadie apuntó (la app se cerró justo entonces). A los de
+ * menos de un día aún pueden apuntarlos. También retira las subidas abandonadas.
  */
 const DAY_MS = 24 * 60 * 60 * 1000;
+const ABANDONED_MS = 14 * DAY_MS;
 export const cleanup = internalMutation({
   args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
   returns: v.null(),
@@ -388,10 +404,17 @@ export const cleanup = internalMutation({
       .withIndex("by_expires_at", (q) => q.lt("expiresAt", now))
       .take(500);
     for (const ticket of expired) await ctx.db.delete(ticket._id);
+    const abandoned = await ctx.db
+      .query("media")
+      .withIndex("by_upload_status_and_last_activity_at", (q) =>
+        q.eq("uploadStatus", "uploading").lt("lastActivityAt", now - ABANDONED_MS),
+      )
+      .take(50);
+    for (const media of abandoned) await retire(ctx, media, "abandonada");
     const page = await ctx.db.system
       .query("_storage")
       .withIndex("by_creation_time", (q) =>
-        q.gt("_creationTime", now - 3 * DAY_MS).lt("_creationTime", now - DAY_MS),
+        q.lt("_creationTime", now - DAY_MS),
       )
       .paginate({ cursor: cursor ?? null, numItems: 200 });
     for (const file of page.page) {
@@ -483,10 +506,11 @@ const newTicket = async (
 };
 
 /** Con un permiso vivo, el trozo donde cae el byte `start` (negativo: desde el final). */
-export const partForTicket = internalQuery({
+export const partForTicket = internalMutation({
   args: { tokenHash: v.string(), start: v.number() },
   returns: v.union(
     v.null(),
+    v.literal("rate_limited"),
     v.object({
       storageId: v.union(v.id("_storage"), v.null()), // null: fuera del archivo
       partStart: v.number(),
@@ -518,6 +542,8 @@ export const partForTicket = internalQuery({
       const member = ticket.memberId ? await ctx.db.get(ticket.memberId) : null;
       if (member === null || !permits(member, project._id, "read")) return null;
     }
+    const who = ticket.shareLinkId ?? ticket.memberId;
+    if (!(await takeRateLimit(ctx, `media.part:${who}`, PARTS_PER_MINUTE, now))) return "rate_limited";
     const start = asked < 0 ? Math.max(0, media.bytes + asked) : asked;
     const n = Math.floor(start / media.partSize) + 1;
     const part =

@@ -144,7 +144,7 @@ export const remove = mutation({
   handler: async (ctx, { commentId }) => {
     const { comment, access } = await loadComment(ctx, commentId);
     if (comment.authorMemberId !== access.member._id) throw onlyAuthor();
-    await ctx.db.patch(commentId, { deletedAt: Date.now() });
+    await ctx.db.patch(commentId, { body: "", deletedAt: Date.now() });
     return null;
   },
 });

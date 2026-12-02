@@ -240,6 +240,7 @@ export default defineSchema({
       v.literal("error"),
     ),
     partSize: v.number(),
+    lastActivityAt: v.number(), // última parte; lo abandonado se limpia
     error: v.optional(v.string()),
     createdAt: v.number(),
     completedAt: v.optional(v.number()),
@@ -248,7 +249,8 @@ export default defineSchema({
     .index("by_interview_id", ["interviewId"])
     .index("by_interview_id_and_kind", ["interviewId", "kind"])
     .index("by_workspace_id_and_sha256", ["workspaceId", "sha256"])
-    .index("by_parts_owner_id", ["partsOwnerId"]),
+    .index("by_parts_owner_id", ["partsOwnerId"])
+    .index("by_upload_status_and_last_activity_at", ["uploadStatus", "lastActivityAt"]),
 
   // Un trozo de un archivo. `by_storage_id` evita que alguien apunte como suyo
   // un trozo de otro archivo.
@@ -324,6 +326,7 @@ export default defineSchema({
     path: v.string(), // "/index.html", "/assets/..."
     storageId: v.id("_storage"),
     contentType: v.string(),
+    previous: v.optional(v.boolean()), // de la versión anterior
   })
     .index("by_path", ["path"])
     .index("by_storage_id", ["storageId"]),
