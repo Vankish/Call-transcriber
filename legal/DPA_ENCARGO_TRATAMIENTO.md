@@ -69,7 +69,6 @@ El Responsable **autoriza** al Encargado a recurrir a los siguientes subencargad
 | **[PROVEEDOR DE TRANSCRIPCIÓN]** (p. ej. ElevenLabs, Groq, OpenAI, Deepgram) | Convierte el audio de la entrevista en texto. | Estados Unidos |
 | **[PROVEEDOR DE RESUMEN]** (p. ej. Groq, OpenAI, Anthropic) | Genera el resumen de evaluación. | Estados Unidos |
 | **Convex** (Convex Labs, Inc., EE.UU.) | Base de datos y cuentas de usuario: proyectos, candidatos, entrevistas, transcripciones, resúmenes, comentarios, enlaces compartidos, credenciales y sesiones. | **[REGIÓN — p. ej. UE, `aws-eu-west-1` (Irlanda)]**. Algunos subencargados de Convex (observabilidad, soporte) están en EE.UU. |
-| **Cloudflare** (Cloudflare, Inc., EE.UU.) — R2 | Almacenamiento de los archivos de **audio y vídeo** de las entrevistas. | **[UBICACIÓN — p. ej. UE, bucket con restricción de jurisdicción `eu`]** |
 | **Cloudflare** — Pages | Aloja la web desde la que coaches y clientes ven las entrevistas. No guarda datos de candidatos; ve la IP y los registros de acceso de quien la abre. | Red global de Cloudflare |
 | **[PROVEEDOR DE CORREO, si se usa]** | Envío de correos de verificación y de recuperación de contraseña. | [UBICACIÓN] |
 
@@ -85,7 +84,7 @@ Las partes aplicarán medidas técnicas y organizativas apropiadas, entre ellas:
 - Control de acceso basado en cuentas individuales (correo y contraseña o cuenta de Google) y en permisos por proyecto.
 - **Coaches**: solo acceden a los proyectos para los que el usuario propietario los haya aprobado expresamente, y ese acceso se puede retirar en cualquier momento.
 - **Enlaces para clientes** [PENDIENTE: confirmar con la implementación]: privados, imposibles de adivinar, de solo lectura, con caducidad a los **7 días** y renovables o anulables por el propietario. Los archivos de audio y vídeo se sirven con URL firmadas de corta duración, nunca con un enlace público permanente.
-- Archivos de audio y vídeo en un **bucket privado** de Cloudflare R2, sin acceso público.
+- Archivos de audio y vídeo en el almacén de **Convex**, servidos solo con un permiso temporal que se comprueba en cada petición.
 - Copia local de las grabaciones en `Documentos/CallTranscriber`, bajo el control y responsabilidad de seguridad del **Responsable** (se recomienda cifrado de disco y control de acceso al equipo).
 - Las **claves de los proveedores de IA** se guardan solo en el equipo del usuario, nunca en la nube.
 - Medidas de los proveedores cloud conforme a sus certificaciones (Convex: SOC 2 Tipo II; Cloudflare: SOC 2 Tipo II, ISO 27001, ISO 27701).
@@ -94,7 +93,7 @@ Las partes aplicarán medidas técnicas y organizativas apropiadas, entre ellas:
 > Las certificaciones citadas son de los proveedores, no del Encargado. Cualquier certificación propia deberá acreditarse documentalmente por la parte que la ostente.
 
 ### 9. Devolución o supresión de los datos
-A la finalización del contrato, el Encargado, a elección del Responsable, **devolverá o suprimirá** todos los datos personales y eliminará las copias existentes, salvo que la normativa exija su conservación. La supresión abarcará la base de datos de Convex, los archivos de audio y vídeo de Cloudflare R2, los enlaces compartidos y los accesos de coaches, y, en lo que corresponda, las copias bajo control del Encargado. Las copias de seguridad de los proveedores se eliminarán conforme a su propio ciclo de retención.
+A la finalización del contrato, el Encargado, a elección del Responsable, **devolverá o suprimirá** todos los datos personales y eliminará las copias existentes, salvo que la normativa exija su conservación. La supresión abarcará la base de datos de Convex, los archivos de audio y vídeo guardados en Convex, los enlaces compartidos y los accesos de coaches, y, en lo que corresponda, las copias bajo control del Encargado. Las copias de seguridad de los proveedores se eliminarán conforme a su propio ciclo de retención.
 
 Mientras el contrato esté vigente, la conservación se rige por la **Política de Retención** acordada con el Responsable.
 

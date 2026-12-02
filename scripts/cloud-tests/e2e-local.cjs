@@ -129,7 +129,7 @@ async function main() {
     while (queue.list()[0].status !== 'done' && Date.now() - t0 < 60_000) await new Promise((r) => setTimeout(r, 100))
     assert.equal(queue.list()[0].status, 'done', queue.list()[0].lastError)
     await queue.stop()
-    const i5 = after.interviews.find((x) => x.localId === 'i5')
+    const i5 = (await session.callConvex('query', 'viewer:myInterviews', {})).find((x) => x.sessionName === 'Llamada 5')
     const files = await session.callConvex('query', 'media:listForInterview', { interviewId: i5._id })
     const play = await session.callConvex('mutation', 'media:playbackUrl', { mediaId: files[0]._id })
     const got = []

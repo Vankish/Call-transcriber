@@ -8,7 +8,7 @@ Este texto debe presentarse y/o leerse al candidato **antes** de iniciar la grab
 
 ## Versión corta (para mostrar en la aplicación junto a un checkbox)
 
-> Vamos a **grabar esta entrevista en audio [y vídeo de la pantalla]** para transcribirla y elaborar un resumen de evaluación con ayuda de inteligencia artificial. El tratamiento lo realiza **[NOMBRE DE LA EMPRESA]** como responsable, con el fin de gestionar este proceso de selección. La grabación se procesará mediante el proveedor de inteligencia artificial **[PROVEEDOR, p. ej. ElevenLabs o Groq — servidores en EE.UU.]** y se guardará en la nube de la aplicación (**Convex** y **Cloudflare R2**, [REGIÓN, p. ej. Unión Europea]), donde podrán verla las personas que participan en el proceso (**coaches** y la **empresa cliente**). Se aplican las garantías legales correspondientes (Cláusulas Contractuales Tipo). Puedes ejercer tus derechos de acceso, rectificación, supresión, oposición, portabilidad y limitación, y **retirar este consentimiento en cualquier momento**, escribiendo a **[EMAIL DE CONTACTO]**. Más información en nuestra Política de Privacidad.
+> Vamos a **grabar esta entrevista en audio [y vídeo de la pantalla]** para transcribirla y elaborar un resumen de evaluación con ayuda de inteligencia artificial. El tratamiento lo realiza **[NOMBRE DE LA EMPRESA]** como responsable, con el fin de gestionar este proceso de selección. La grabación se procesará mediante el proveedor de inteligencia artificial **[PROVEEDOR, p. ej. ElevenLabs o Groq — servidores en EE.UU.]** y se guardará en la nube de la aplicación (**Convex**, [REGIÓN, p. ej. Unión Europea]), donde podrán verla las personas que participan en el proceso (**coaches** y la **empresa cliente**). Se aplican las garantías legales correspondientes (Cláusulas Contractuales Tipo). Puedes ejercer tus derechos de acceso, rectificación, supresión, oposición, portabilidad y limitación, y **retirar este consentimiento en cualquier momento**, escribiendo a **[EMAIL DE CONTACTO]**. Más información en nuestra Política de Privacidad.
 >
 > ☐ **He sido informado/a y consiento la grabación, transcripción, análisis y almacenamiento de esta entrevista.**
 
@@ -41,7 +41,7 @@ La transcripción y el resumen se realizan mediante los proveedores de inteligen
 La grabación (audio y vídeo), la transcripción, el resumen, tus datos de contacto y los comentarios se guardan en la nube de la aplicación:
 
 - **Convex** guarda los datos de texto (ficha, transcripción, resumen, comentarios) y las cuentas de acceso. Región: **[REGIÓN DE CONVEX, p. ej. UE — Irlanda]**.
-- **Cloudflare R2** guarda los archivos de audio y vídeo. Ubicación: **[UBICACIÓN, p. ej. UE — bucket con restricción de jurisdicción UE]**.
+- **Convex** guarda también los archivos de audio y vídeo, en la misma región.
 
 Ambas empresas son estadounidenses; aunque los datos se alojen en la UE, su personal o sus proveedores pueden acceder desde Estados Unidos, lo que también se ampara en las Cláusulas Contractuales Tipo y, en su caso, en el Marco de Privacidad de Datos UE-EE.UU.
 

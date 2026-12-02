@@ -10,8 +10,8 @@ Esta política define los plazos de conservación y los procedimientos de supres
 
 - Los datos se conservan **solo el tiempo necesario** para las finalidades para las que fueron recabados.
 - Transcurridos los plazos, los datos se **suprimen o anonimizan** de forma segura.
-- La supresión abarca **todas las ubicaciones**: almacenamiento local (`Documentos/CallTranscriber`), la base de datos en la nube (**Convex**) y el almacenamiento de archivos en la nube (**Cloudflare R2**).
-- La supresión en la nube incluye los **archivos de audio y vídeo** de Cloudflare R2, no solo los registros de la base de datos, y anula los **enlaces compartidos** y los **comentarios** de coaches asociados.
+- La supresión abarca **todas las ubicaciones**: almacenamiento local (`Documentos/CallTranscriber`), y la base de datos y el almacén de archivos en la nube (**Convex**).
+- La supresión en la nube incluye los **archivos de audio y vídeo** del almacén de Convex, no solo los registros de la base de datos, y anula los **enlaces compartidos** y los **comentarios** de coaches asociados.
 - Los datos enviados al **proveedor de IA** configurado (transcripción y resumen) se rigen, además, por la política de retención de ese proveedor, que el Responsable debe verificar y documentar. Cambiar de proveedor en la aplicación cambia a quién se le envía el audio y el texto: hay que revisar este punto cada vez.
 
 ---
@@ -60,7 +60,7 @@ Si el Responsable opta por la conservación sin plazo fijo, debe redactarla así
 
 ## 5. Procedimiento de supresión
 
-> ⚠️ **Ningún dato caduca solo, salvo los enlaces compartidos.** Al borrar la entrevista, el candidato o el proyecto se borran sus datos y sus archivos, pero los plazos de esta política se ejecutan a mano. Antes de publicar plazos (o la fórmula del apartado 2), hay que fijar quién los revisa y cada cuánto — una política de retención que nadie ejecuta deja por escrito que se prometió borrar y no se borró. [PENDIENTE: confirmar con la implementación que borrar una entrevista elimina también sus archivos de R2, sus comentarios y sus enlaces.]
+> ⚠️ **Ningún dato caduca solo, salvo los enlaces compartidos.** Al borrar la entrevista, el candidato o el proyecto se borran sus datos y sus archivos, pero los plazos de esta política se ejecutan a mano. Antes de publicar plazos (o la fórmula del apartado 2), hay que fijar quién los revisa y cada cuánto — una política de retención que nadie ejecuta deja por escrito que se prometió borrar y no se borró. [PENDIENTE: confirmar con la implementación que borrar una entrevista elimina también sus archivos, sus comentarios y sus enlaces.]
 
 ### 5.1. Supresión en el equipo local (`Documentos/CallTranscriber`)
 1. Identificar los archivos de audio y vídeo asociados al candidato/proceso cuyo plazo ha vencido.
@@ -68,8 +68,8 @@ Si el Responsable opta por la conservación sin plazo fijo, debe redactarla así
 3. Vaciar la papelera de reciclaje del sistema operativo.
 4. Tener en cuenta posibles **copias de seguridad** locales del equipo (deben incluirse en el borrado o caducar con su propio ciclo).
 
-### 5.2. Supresión en la nube (Convex y Cloudflare R2)
-1. Borrar desde la aplicación la entrevista, el candidato o el proyecto: elimina los registros de Convex (ficha, transcripción, resumen, comentarios, enlaces) y los archivos de audio y vídeo de Cloudflare R2.
+### 5.2. Supresión en la nube (Convex)
+1. Borrar desde la aplicación la entrevista, el candidato o el proyecto: elimina los registros de Convex (ficha, transcripción, resumen, comentarios, enlaces) y los archivos de audio y vídeo del almacén de Convex.
 2. Verificar que la eliminación es **definitiva** y no queda como "borrado lógico" ni en archivos huérfanos del bucket.
 3. Considerar las **copias de seguridad** de Convex: confirmar en cuánto tiempo se sobrescriben las que aún contengan el dato. [PENDIENTE: plazo de retención de las copias de Convex.]
 4. Los enlaces ya enviados a la empresa cliente dejan de funcionar al borrar la entrevista; lo que la empresa cliente haya descargado queda bajo su responsabilidad.

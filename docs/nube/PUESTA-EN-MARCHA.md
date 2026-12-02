@@ -3,16 +3,15 @@
 Esta guía es para dejar la nube funcionando de verdad, con cuentas tuyas. Está pensada para
 hacerla sin saber programar: cada paso dice dónde pulsar y qué copiar. Calcula una tarde.
 
-Vas a crear cuatro cosas y a conectarlas entre sí:
+Vas a crear tres cosas y a conectarlas entre sí:
 
-1. **Convex**: la base de datos y las cuentas de la gente (en Europa).
-2. **Cloudflare R2**: donde se guardan el audio y el vídeo (en Europa).
-3. **Google**: para que la gente pueda entrar con su cuenta de Google.
-4. **La web** para coaches y clientes, publicada en Cloudflare Pages.
+1. **Convex**: la base de datos, las cuentas y el audio y vídeo (en Europa).
+2. **Google**: para que la gente pueda entrar con su cuenta de Google.
+3. **La web** para coaches y clientes, publicada en Cloudflare Pages.
 
 Al final compilas la app de escritorio apuntando a tu Convex.
 
-> **Regla de oro.** Las claves y contraseñas que vas a ir sacando (de Google, de R2, las de
+> **Regla de oro.** Las claves y contraseñas que vas a ir sacando (de Google y de
 > Convex Auth) **solo se pegan en los paneles de Convex o Cloudflare**. Nunca en un archivo
 > del proyecto, ni en un correo, ni en un chat. Si alguna se escapa, se borra y se crea otra.
 
@@ -22,7 +21,6 @@ secreto: direcciones y nombres. Te harán falta varias veces:
 - La dirección de tu Convex (acaba en `.convex.cloud`)
 - La dirección "site" de tu Convex (acaba en `.convex.site`)
 - La dirección de tu web (por ejemplo `https://llamadas.tuempresa.com`)
-- El nombre del bucket de R2 y el Account ID de Cloudflare
 
 ---
 
@@ -42,10 +40,8 @@ Necesitas, en el PC donde está el proyecto:
 
 1. Entra en <https://dashboard.convex.dev> y crea una cuenta (con GitHub o con correo).
 2. Pulsa **Create Project**. Nombre: por ejemplo `call-transcriber`.
-3. Te preguntará la **región**. Elige **Europa: Ireland (aws-eu-west-1)**.
-   Es importante: los textos legales dicen que los datos están en la UE. Si no ves la
-   opción de región, para aquí y pregunta antes de seguir: un proyecto creado en EE. UU.
-   no se puede mover luego, hay que crear otro.
+3. La **región** no se elige al crear el proyecto: antes, en **Team Settings → General**, pon
+   Europa (Ireland, aws-eu-west-1) por defecto. La de un despliegue ya creado no se cambia.
 4. Cuando lo tengas creado, en el proyecto ve a **Production** (arriba, al lado de
    "Development"). Todo lo que sigue es sobre el despliegue de **producción**.
 
@@ -96,72 +92,15 @@ una por una (botón **Add**). El nombre exacto a la izquierda y el valor a la de
 | `WEB_URL` | La misma dirección que `SITE_URL`. Con ella se montan los enlaces para clientes (`…/l/…`). |
 | `AUTH_GOOGLE_ID` | Del paso 3. |
 | `AUTH_GOOGLE_SECRET` | Del paso 3. |
-| `R2_BUCKET` | Del paso 2. |
-| `R2_ENDPOINT` | Del paso 2. |
-| `R2_ACCESS_KEY_ID` | Del paso 2. |
-| `R2_SECRET_ACCESS_KEY` | Del paso 2. |
 
-Puedes ir rellenando según avances: las de Google y R2 las tendrás después.
+Puedes ir rellenando según avances: las de Google las tendrás después.
 
 ---
 
-## 2. Cloudflare R2 (audio y vídeo)
+## 2. Audio y vídeo
 
-### 2.1 Crear el bucket en Europa
-
-1. Entra en <https://dash.cloudflare.com> (crea cuenta si no tienes). En el menú de la
-   izquierda, **R2 Object Storage**. La primera vez pide activar R2 y una tarjeta: el plan
-   gratuito cubre 10 GB al mes; a partir de ahí se paga poco por GB.
-2. Pulsa **Create bucket**.
-   - **Bucket name**: por ejemplo `call-transcriber-grabaciones`. **Apúntalo**: es `R2_BUCKET`.
-   - **Location**: elige **Specify jurisdiction** → **European Union (EU)**. Es lo que
-     garantiza que los archivos no salen de la UE, y no se puede cambiar después.
-   - Pulsa **Create bucket**.
-3. En la página principal de R2 verás tu **Account ID** (a la derecha). **Apúntalo.**
-
-Tu `R2_ENDPOINT` es esto, cambiando `TU_ACCOUNT_ID`:
-
-```
-https://TU_ACCOUNT_ID.eu.r2.cloudflarestorage.com
-```
-
-Fíjate en el `.eu.`: los buckets con jurisdicción UE usan esa dirección. Sin él, nada
-funciona.
-
-### 2.2 La llave de acceso
-
-1. En R2, **Manage R2 API Tokens** (o "API" → "Manage API tokens") → **Create API token**.
-2. Nombre: `convex-call-transcriber`.
-3. **Permissions**: **Object Read & Write**.
-4. **Specify bucket(s)**: solo el bucket que acabas de crear.
-5. **Create API Token**. Te enseña **Access Key ID** y **Secret Access Key** **una sola
-   vez**. Pégalos directamente en Convex como `R2_ACCESS_KEY_ID` y `R2_SECRET_ACCESS_KEY`
-   (paso 1.4). Si cierras la página sin copiarlos, borra el token y crea otro.
-
-### 2.3 CORS (para que la web pueda reproducir el vídeo)
-
-1. Abre tu bucket → pestaña **Settings** → **CORS Policy** → **Add CORS policy** (o Edit).
-2. Pega esto, cambiando la dirección por la de tu web (puedes poner varias, separadas por
-   comas, por ejemplo la de Pages y la de tu dominio):
-
-```json
-[
-  {
-    "AllowedOrigins": ["https://llamadas.tuempresa.com"],
-    "AllowedMethods": ["GET", "HEAD", "PUT"],
-    "AllowedHeaders": ["*"],
-    "ExposeHeaders": ["ETag"],
-    "MaxAgeSeconds": 3600
-  }
-]
-```
-
-3. Guarda.
-
-Por qué así: `GET` y `HEAD` son para ver el vídeo desde la web. `PUT` y `ETag` son para
-subir por partes: cada parte que llega a R2 devuelve un `ETag` y la subida lo necesita
-para cerrar el archivo. Si falta `ETag` en `ExposeHeaders`, la app avisa con
-"R2 no devolvió ETag (¿falta exponerlo en CORS?)".
+No hay que configurar nada: van en el almacén de Convex. El plan gratis incluye 1 GB de
+archivos y 1 GB de descargas al mes; para más, plan Starter (pago por uso) en **Billing**.
 
 ---
 
@@ -240,7 +179,6 @@ En el proyecto de Pages → **Custom domains** → **Set up a custom domain** �
 
 - En Convex, cambia `SITE_URL` y `WEB_URL` a esa dirección.
 - En Google (paso 3.4), añádela en "Authorized JavaScript origins".
-- En R2 (paso 2.3), añádela a `AllowedOrigins`.
 
 ---
 
@@ -274,19 +212,13 @@ Con la app instalada y la web publicada:
 3. Prueba **Entrar con Google** en la app y en la web.
 4. En la web, **Personas**: invita a otro correo tuyo como coach a un proyecto, entra con
    él en una ventana de incógnito y comprueba que solo ve ese proyecto.
-5. Sube una grabación con vídeo y ábrela en la web: tiene que reproducirse. Si no:
-   - "Falta configurar el almacenamiento en la nube": falta alguna de las cuatro variables
-     `R2_…` en Convex. Ponla y pulsa **Reintentar** en Configuración → Nube (esos archivos
-     no se reintentan solos).
-   - "No se pudo empezar la subida": las variables están, pero R2 no acepta la conexión.
-     Revisa sobre todo el `.eu.` del endpoint y que el token sea del bucket bueno.
-   - El vídeo no carga en la web pero la subida terminó: revisa el CORS (paso 2.3).
+5. Sube una grabación con vídeo y ábrela en la web: tiene que reproducirse. Si no,
+   mira **Usage** en Convex: puede que se haya llenado el plan.
 6. En una llamada, **Compartir con el cliente**: crea un enlace y ábrelo en incógnito.
 
 ## 7. Lo que falta rellenar fuera de aquí
 
-- En `legal/`, los textos tienen huecos entre corchetes (región de Convex, ubicación de R2,
-  plazo de retención…). Con lo de esta guía: Convex en **UE, aws-eu-west-1 (Irlanda)** y R2
-  en **UE, bucket con jurisdicción `eu`**.
+- En `legal/`, los textos tienen huecos entre corchetes (región de Convex,
+  plazo de retención…). Con lo de esta guía: Convex en **UE, aws-eu-west-1 (Irlanda)**.
 - Los textos legales los tiene que revisar alguien con conocimientos de protección de datos
   antes de usarlos con candidatos reales.

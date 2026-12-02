@@ -13,8 +13,8 @@ cuenta: anótalo en tu informe y se decide al juntar.**
   hoy. Encima de eso, sincroniza una copia con la nube.
 - **Convex.** Base de datos, cuentas y permisos. Un proyecto de Convex propio, separado del
   CRM de Orbit.
-- **Cloudflare R2.** Audio y vídeo. La app los sube directamente a R2 con direcciones
-  firmadas que da Convex; los bytes nunca pasan por las funciones de Convex.
+- **Almacén de archivos de Convex.** Audio y vídeo, en trozos de 8 MB. Nunca se da la
+  dirección directa de Convex (no caduca): se ven por `/media/<permiso>`.
 - **Web (`web/`).** Página estática para coaches y clientes. Vídeo con la transcripción al
   lado, comentarios por segundo y la página del enlace del cliente.
 
@@ -124,36 +124,31 @@ de la grabación en curso **no se suben**.
 
 ### Archivos (audio y vídeo)
 
-Subida por partes a R2 (multipart S3), reanudable. Partes de 8 MB.
+Subida por partes al almacén de Convex, reanudable. Partes de 8 MB (tabla `mediaPart`).
+Todas son mutaciones, salvo `listForInterview`.
 
 - `media.startUpload({ interviewLocalId, kind, mimeType, bytes, sha256, localRelPath, durationSec? })`
-  → `{ mediaId, alreadyUploaded, partSize, partsDone }`. **Acción** (abre el multipart en R2). Si ya hay un `media` con ese
+  → `{ mediaId, alreadyUploaded, partSize, partsDone }`. Si ya hay un `media` con ese
   `sha256` subido, devuelve `alreadyUploaded: true` y no hay que subir nada. Si había una
   subida a medias, devuelve las partes que ya están para seguir desde ahí.
-- `media.signParts({ mediaId, partNumbers })` → `[{ partNumber, url }]`. Acción. URLs PUT
-  firmadas, válidas 1 hora.
-- `media.completePart({ mediaId, partNumber, etag })`. Mutación. Se llama tras cada parte
-  subida, para poder reanudar.
-- `media.complete({ mediaId })` → cierra el multipart en R2 y pone `done`. Acción.
-- `media.abort({ mediaId })`. Acción.
+- `media.signParts({ mediaId, partNumbers })` → `[{ partNumber, url }]`. Direcciones POST
+  válidas 1 hora; responden `{ storageId }`.
+- `media.completePart({ mediaId, partNumber, storageId })`. Se llama tras cada parte;
+  comprueba su tamaño y que no sea de otro archivo.
+- `media.complete({ mediaId })` → pone `done` y retira la versión anterior.
+- `media.abort({ mediaId })` → cancela y borra los trozos.
 - `media.listForInterview({ interviewId })` → archivos sin URL. Consulta.
+- `media.playbackUrl({ mediaId, shareToken? })` → `{ url, expiresAt }`. Permiso de 1 hora;
+  comprueba acceso (member con lectura, o enlace de cliente válido) y apunta en `accessLog`.
+- `GET /media/<permiso>` con `Range`: sirve como mucho hasta el final del trozo y vuelve a
+  comprobar el acceso cada vez. Revocar corta lo que ya estaba abierto.
 
-Si el despliegue no tiene R2 configurado (falta alguna `R2_*`), las funciones de archivos
-responden `storage_not_configured` antes de apuntar nada. La app y la web lo enseñan como
-"Falta configurar el almacenamiento en la nube"; la cola del escritorio deja ese archivo en
-error **sin reintentarlo sola** (no se arregla esperando) y se vuelve a lanzar con
-"Reintentar" cuando el dueño haya configurado R2.
-
-Si la llamada aún no está sincronizada, `startUpload` responde `not_found`; si R2 falla,
-`storage_error`. Esos sí son pasajeros: la cola reintenta más tarde. También se rinde con
-`invalid_argument`, `too_large`, `forbidden` y `read_only`.
-- `media.playbackUrl({ mediaId, shareToken? })` → `{ url, expiresAt }`. Acción. URL GET
-  firmada de 1 hora; comprueba acceso (member con lectura, o enlace de cliente válido) y
-  apunta en `accessLog`.
+Si la llamada aún no está sincronizada, `startUpload` responde `not_found`: la cola reintenta
+más tarde. Se rinde con `invalid_argument`, `too_large`, `forbidden` y `read_only`.
+Una limpieza diaria borra permisos caducados y trozos que nadie apuntó.
 
 `localRelPath` es la ruta dentro de `Documentos\CallTranscriber`, con la carpeta: es lo que
-mantiene la estructura de carpetas al descargar en otro PC. `r2Key` lo decide el servidor:
-`{workspaceId}/{interviewId}/{kind}.{ext}`.
+mantiene la estructura de carpetas al descargar en otro PC.
 
 ### Web: ver y comentar
 
@@ -199,7 +194,7 @@ español, solo para cuando la interfaz no conoce el código. La web los traduce 
 Códigos: `unauthenticated`, `not_found`, `forbidden`, `read_only`, `no_workspace`,
 `workspace_required`, `invalid_argument`, `batch_too_large`, `already_member`,
 `owner_locked`, `not_pending`, `too_large`, `upload_state`, `storage_error`,
-`not_configured` (falta `WEB_URL`), `storage_not_configured` (falta R2), `rate_limited`, `invalid_redirect`, y los de entrar con contraseña:
+`not_configured` (falta `WEB_URL`), `rate_limited`, `invalid_redirect`, y los de entrar con contraseña:
 `invalid_credentials`, `account_exists`, `too_many_attempts`, `weak_password` (mínimo 8
 caracteres).
 
@@ -239,16 +234,14 @@ ruta (ver `PUESTA-EN-MARCHA.md`).
 
 Las dependencias ya están instaladas (todas en `devDependencies`, porque o se ejecutan en
 Convex o las empaqueta Vite, y así no engordan el instalador): `convex`,
-`@convex-dev/auth`, `@auth/core`, `@convex-dev/r2`, `@aws-sdk/client-s3`,
-`@aws-sdk/s3-request-presigner`, `convex-test`, `vitest` y `@edge-runtime/vm`. Si necesitas
+`@convex-dev/auth`, `@auth/core`, `convex-test`, `vitest` y `@edge-runtime/vm`. Si necesitas
 otra, dilo en el informe en vez de instalarla: los frentes trabajan en copias separadas y el
 `package-lock.json` chocaría.
 
 ## Variables
 
 En el despliegue de Convex: `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `SITE_URL`,
-`JWT_PRIVATE_KEY`, `JWKS`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`,
-`R2_SECRET_ACCESS_KEY`, `WEB_URL`.
+`JWT_PRIVATE_KEY`, `JWKS`, `WEB_URL`.
 
 En la app y la web, solo la dirección pública: `VITE_CONVEX_URL`. Ninguna clave va en el
 código ni en el repositorio.

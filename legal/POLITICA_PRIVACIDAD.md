@@ -88,7 +88,6 @@ Los datos pueden ser comunicados a los siguientes proveedores que actúan como *
 | **[PROVEEDOR DE TRANSCRIPCIÓN]** — p. ej. ElevenLabs (Scribe), Groq (Whisper), OpenAI, Deepgram | Convierte el audio de la entrevista en texto. **Recibe la grabación completa** (solo el audio, no el vídeo). | **Estados Unidos** en todos los proveedores incluidos por defecto |
 | **[PROVEEDOR DE RESUMEN]** — p. ej. Groq, OpenAI, Anthropic | Genera el resumen de evaluación a partir de la transcripción. **Recibe el texto completo de la entrevista.** | **Estados Unidos** en todos los proveedores incluidos por defecto |
 | **Convex** (Convex Labs, Inc.) | Base de datos y cuentas: proyectos, candidatos, entrevistas, transcripciones, resúmenes, comentarios, enlaces compartidos, usuarios y sesiones. | **[REGIÓN]** — p. ej. Unión Europea (Irlanda) si el despliegue se creó en `aws-eu-west-1`; si no, EE.UU. |
-| **Cloudflare** (Cloudflare, Inc.) — R2 | Almacenamiento de los **archivos de audio y vídeo** de las entrevistas. | **[UBICACIÓN]** — Unión Europea solo si el bucket se creó con restricción de jurisdicción `eu` |
 | **Cloudflare** (Cloudflare, Inc.) — Pages | Sirve la web donde coaches y clientes ven las entrevistas. Trata la IP de quien la abre. | Red global de Cloudflare |
 | **[PROVEEDOR DE CORREO, si se usa]** | Correos de verificación de cuenta y recuperación de contraseña. | [UBICACIÓN] |
 
@@ -106,7 +105,7 @@ No se realizan otras cesiones de datos a terceros salvo obligación legal.
 
 - **En el equipo del usuario**, en la carpeta `Documentos/CallTranscriber`: el audio y, cuando
   se graba pantalla, el **vídeo**.
-- **En Cloudflare R2**, en un bucket privado: la copia en la nube del audio y del vídeo, para
+- **En el almacén de archivos de Convex**, sin direcciones públicas: la copia en la nube del audio y del vídeo, para
   poder abrirlos desde otro equipo y para que los vean los coaches y la empresa cliente. Los
   archivos se sirven mediante URL firmadas de corta duración, no mediante enlaces públicos.
 - La transcripción, el resumen y los comentarios se guardan en **Convex**.
@@ -136,7 +135,7 @@ cualquiera de ellos implica una **transferencia internacional de datos personale
 del Espacio Económico Europeo.
 
 **Convex y Cloudflare son empresas estadounidenses.** Aunque los datos se alojen en la UE
-(región de Irlanda en Convex, jurisdicción `eu` en Cloudflare R2), su personal y algunos de
+(región de Irlanda en Convex), su personal y algunos de
 sus subencargados (soporte, observabilidad) pueden acceder desde Estados Unidos, y la web de
 visualización se sirve desde la red global de Cloudflare.
 
@@ -159,7 +158,7 @@ Los datos se conservarán durante el tiempo necesario para las finalidades indic
 - **Enlaces compartidos con la empresa cliente:** caducan a los 7 días salvo renovación.
 - **Cuentas de usuario:** mientras la cuenta esté activa.
 
-En cualquier caso, los datos se suprimen **cuando el interesado lo solicita** (salvo obligación legal de conservarlos) y al cerrar la cuenta, tanto localmente como en la nube (Convex y Cloudflare R2).
+En cualquier caso, los datos se suprimen **cuando el interesado lo solicita** (salvo obligación legal de conservarlos) y al cerrar la cuenta, tanto localmente como en la nube (Convex).
 
 ---
 
