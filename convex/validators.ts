@@ -68,14 +68,14 @@ export const publicProject = v.object({
 
 // Lo que sube el escritorio: la fila sin los ids de Convex ni el borrado (que
 // va por `sync.markDeleted`).
-export const projectItem = t.project.validator.omit("workspaceId", "deletedAt");
+export const projectItem = t.project.validator.omit("workspaceId", "deletedAt", "purgeAfter");
 
 export const candidateItem = t.candidate.validator
-  .omit("workspaceId", "projectId", "deletedAt")
+  .omit("workspaceId", "projectId", "deletedAt", "purgeAfter")
   .extend({ projectLocalId: v.string() });
 
 export const interviewItem = t.interview.validator
-  .omit("workspaceId", "projectId", "candidateId", "deletedAt")
+  .omit("workspaceId", "projectId", "candidateId", "deletedAt", "purgeAfter")
   .extend({ candidateLocalId: v.string() });
 
 export const transcriptItem = v.object({

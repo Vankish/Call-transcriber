@@ -7,12 +7,12 @@ Vas a crear tres cosas y a conectarlas entre sí:
 
 1. **Convex**: la base de datos, las cuentas y el audio y vídeo (en Europa).
 2. **Google**: para que la gente pueda entrar con su cuenta de Google.
-3. **La web** para coaches y clientes, publicada en Cloudflare Pages.
+3. **La web** para coaches y clientes, publicada también en Convex.
 
 Al final compilas la app de escritorio apuntando a tu Convex.
 
 > **Regla de oro.** Las claves y contraseñas que vas a ir sacando (de Google y de
-> Convex Auth) **solo se pegan en los paneles de Convex o Cloudflare**. Nunca en un archivo
+> Convex Auth) **solo se pegan en los paneles de Convex**. Nunca en un archivo
 > del proyecto, ni en un correo, ni en un chat. Si alguna se escapa, se borra y se crea otra.
 
 Ten a mano un documento privado (fuera del proyecto) donde ir apuntando lo que **no** es
@@ -88,7 +88,7 @@ una por una (botón **Add**). El nombre exacto a la izquierda y el valor a la de
 |---|---|
 | `JWT_PRIVATE_KEY` | El primer valor del paso 1.3, entero. |
 | `JWKS` | El segundo valor del paso 1.3, entero. |
-| `SITE_URL` | La dirección de tu web, sin barra al final. Ej.: `https://llamadas.tuempresa.com`. Si aún no la tienes, pon la de Cloudflare Pages del paso 4 y cámbiala luego. |
+| `SITE_URL` | La dirección de tu web, sin barra al final. Ej.: `https://llamadas.tuempresa.com`. Si aún no la tienes, pon tu `.convex.site`. |
 | `WEB_URL` | La misma dirección que `SITE_URL`. Con ella se montan los enlaces para clientes (`…/l/…`). |
 | `AUTH_GOOGLE_ID` | Del paso 3. |
 | `AUTH_GOOGLE_SECRET` | Del paso 3. |
@@ -133,52 +133,15 @@ entrar con Google desde la app (si tienes otro programa usándolo, ciérralo un 
 
 ---
 
-## 4. Publicar la web (Cloudflare Pages)
-
-La web es una página estática: se compila en el PC y se sube tal cual.
-
-### 4.1 Compilarla
-
-En la terminal, cambiando la dirección por **tu** `.convex.cloud` del paso 1.2:
-
-PowerShell:
+## 4. Publicar la web (en Convex)
 
 ```
-$env:VITE_CONVEX_URL="https://algo-algo-123.eu-west-1.convex.cloud"; npm run web:build
+node scripts/publicar-web.mjs algo-algo-123
 ```
 
-Sale una carpeta `dist-web` con la web lista.
-
-> **Ojo con la dirección.** Si alguna vez has hecho pruebas con un Convex local, en la
-> carpeta del proyecto habrá un `.env.local` con `VITE_CONVEX_URL=http://127.0.0.1:3210`.
-> Poner la variable como arriba, en la misma línea, manda sobre ese archivo. Compruébalo
-> siempre: abre `dist-web/assets/` y busca tu dirección `.convex.cloud` en el `.js`
-> grande, o simplemente prueba la web después de publicarla.
-
-### 4.2 Subirla
-
-1. En Cloudflare: **Workers & Pages → Create → Pages → Upload assets** (subida directa).
-2. Nombre del proyecto: por ejemplo `call-transcriber-web`. Te dará una dirección
-   `https://call-transcriber-web.pages.dev`.
-3. Arrastra **el contenido** de la carpeta `dist-web` (lo de dentro: `index.html`,
-   `assets`, `icono.svg`) y pulsa **Deploy**.
-
-Cada vez que cambie la web: compilar otra vez (4.1) y, en el proyecto de Pages, **Create
-new deployment** con el nuevo contenido de `dist-web`.
-
-**Las rutas `/i/…`, `/l/…` y `/personas`** funcionan solas: como la web no trae ningún
-`404.html`, Cloudflare Pages entiende que es una web de una sola página y devuelve
-`index.html` para cualquier dirección. No hace falta añadir nada; lo único, no metas un
-`404.html` en la carpeta. Compruébalo abriendo una dirección como `…/personas` directamente:
-si sale la web (y no un error 404 de Cloudflare), está bien.
-
-### 4.3 Tu dominio (opcional)
-
-En el proyecto de Pages → **Custom domains** → **Set up a custom domain** → por ejemplo
-`llamadas.tuempresa.com`, y sigue los pasos. Cuando funcione:
-
-- En Convex, cambia `SITE_URL` y `WEB_URL` a esa dirección.
-- En Google (paso 3.4), añádela en "Authorized JavaScript origins".
+Con el nombre de tu despliegue. Compila la web y la publica en tu dirección `.convex.site`,
+que es la que va en `SITE_URL` y `WEB_URL`. Cada vez que cambie la web, se repite. Un dominio
+propio necesita el plan Professional de Convex.
 
 ---
 

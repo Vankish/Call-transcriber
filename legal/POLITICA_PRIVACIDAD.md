@@ -88,7 +88,6 @@ Los datos pueden ser comunicados a los siguientes proveedores que actúan como *
 | **[PROVEEDOR DE TRANSCRIPCIÓN]** — p. ej. ElevenLabs (Scribe), Groq (Whisper), OpenAI, Deepgram | Convierte el audio de la entrevista en texto. **Recibe la grabación completa** (solo el audio, no el vídeo). | **Estados Unidos** en todos los proveedores incluidos por defecto |
 | **[PROVEEDOR DE RESUMEN]** — p. ej. Groq, OpenAI, Anthropic | Genera el resumen de evaluación a partir de la transcripción. **Recibe el texto completo de la entrevista.** | **Estados Unidos** en todos los proveedores incluidos por defecto |
 | **Convex** (Convex Labs, Inc.) | Base de datos y cuentas: proyectos, candidatos, entrevistas, transcripciones, resúmenes, comentarios, enlaces compartidos, usuarios y sesiones. | **[REGIÓN]** — p. ej. Unión Europea (Irlanda) si el despliegue se creó en `aws-eu-west-1`; si no, EE.UU. |
-| **Cloudflare** (Cloudflare, Inc.) — Pages | Sirve la web donde coaches y clientes ven las entrevistas. Trata la IP de quien la abre. | Red global de Cloudflare |
 | **[PROVEEDOR DE CORREO, si se usa]** | Correos de verificación de cuenta y recuperación de contraseña. | [UBICACIÓN] |
 
 Si el usuario entra con su **cuenta de Google**, Google recibe la petición de inicio de sesión como responsable independiente de ese tratamiento.

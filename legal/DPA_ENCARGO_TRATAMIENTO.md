@@ -69,7 +69,6 @@ El Responsable **autoriza** al Encargado a recurrir a los siguientes subencargad
 | **[PROVEEDOR DE TRANSCRIPCIÓN]** (p. ej. ElevenLabs, Groq, OpenAI, Deepgram) | Convierte el audio de la entrevista en texto. | Estados Unidos |
 | **[PROVEEDOR DE RESUMEN]** (p. ej. Groq, OpenAI, Anthropic) | Genera el resumen de evaluación. | Estados Unidos |
 | **Convex** (Convex Labs, Inc., EE.UU.) | Base de datos y cuentas de usuario: proyectos, candidatos, entrevistas, transcripciones, resúmenes, comentarios, enlaces compartidos, credenciales y sesiones. | **[REGIÓN — p. ej. UE, `aws-eu-west-1` (Irlanda)]**. Algunos subencargados de Convex (observabilidad, soporte) están en EE.UU. |
-| **Cloudflare** — Pages | Aloja la web desde la que coaches y clientes ven las entrevistas. No guarda datos de candidatos; ve la IP y los registros de acceso de quien la abre. | Red global de Cloudflare |
 | **[PROVEEDOR DE CORREO, si se usa]** | Envío de correos de verificación y de recuperación de contraseña. | [UBICACIÓN] |
 
 Si la cuenta se abre con **Google**, Google interviene solo para identificar al usuario y actúa como responsable independiente de ese inicio de sesión.

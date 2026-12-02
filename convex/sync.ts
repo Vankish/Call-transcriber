@@ -3,6 +3,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { fail } from "./errors";
+import { PURGE_DELAY_MS } from "./purge";
 import { ownedWorkspace, requireAccess } from "./requireAccess";
 import { requireUser } from "./requireUser";
 import {
@@ -232,7 +233,7 @@ export const pushTranscript = mutation({
 });
 
 /**
- * Borrar es ocultar. El borrado gana siempre, aunque la fila de arriba sea más
+ * Borrar es ocultar, y a los 7 días vaciar (purge.ts). El borrado gana siempre, aunque la fila de arriba sea más
  * nueva: es una orden explícita, no un cambio que se pueda perder por la hora.
  * `updatedAt` sube hasta `deletedAt` para que `pull` lo lleve al otro PC.
  */
@@ -257,6 +258,8 @@ export const markDeleted = mutation({
       if (row.deletedAt === undefined) {
         await ctx.db.patch(row._id, {
           deletedAt,
+          // Con la hora del servidor: un PC con el reloj mal no acorta el margen.
+          purgeAfter: Date.now() + PURGE_DELAY_MS,
           updatedAt: Math.max(row.updatedAt, deletedAt),
         });
       }
@@ -328,10 +331,10 @@ export const pull = query({
 
     const localIdOf = cachedLocalIds(ctx.db);
     const projects: Infer<typeof pulledProject>[] = pages.project.map(
-      ({ _id, _creationTime, workspaceId: _w, ...row }) => row,
+      ({ _id, _creationTime, workspaceId: _w, purgeAfter: _pa, ...row }) => row,
     );
     const candidates: Infer<typeof pulledCandidate>[] = [];
-    for (const { _id, _creationTime, workspaceId: _w, projectId, ...row } of pages.candidate) {
+    for (const { _id, _creationTime, workspaceId: _w, purgeAfter: _pa, projectId, ...row } of pages.candidate) {
       candidates.push({ ...row, projectLocalId: await localIdOf(projectId) });
     }
     const interviews: Infer<typeof pulledInterview>[] = [];
@@ -340,6 +343,7 @@ export const pull = query({
       _creationTime,
       workspaceId: _w,
       projectId: _p,
+      purgeAfter: _pa,
       candidateId,
       ...row
     } of pages.interview) {

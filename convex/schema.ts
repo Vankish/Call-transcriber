@@ -13,9 +13,9 @@ import { v } from "convex/values";
 //    `localId` (el id que ya tiene en call-transcriber-datos.json), y se sube con
 //    "upsert por localId". Así subir dos veces no duplica, y la carpeta, el
 //    nombre de archivo y el vínculo con el CRM siguen siendo los mismos de antes.
-// 2. Borrar es ocultar (`deletedAt`). Un borrado en un PC tiene que llegar al
-//    otro como borrado, no como "falta esta fila"; y un comentario de coach no
-//    debe desaparecer porque alguien se equivocó al limpiar.
+// 2. Borrar es ocultar (`deletedAt`) y, a los 7 días, vaciar de verdad
+//    (`purge.ts`). La semana es el margen por si alguien se equivocó al limpiar.
+//    Queda la fila vacía: el otro PC tiene que ver un borrado, no que "falta".
 // 3. Las fechas son milisegundos (número), como en el CRM de Orbit. En local son
 //    texto ISO: la conversión la hace la capa de sincronización, no la tabla.
 
@@ -117,7 +117,9 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
+    purgeAfter: v.optional(v.number()), // borrado definitivo (purge.ts)
   })
+    .index("by_purge_after", ["purgeAfter"])
     .index("by_workspace_id", ["workspaceId"])
     .index("by_workspace_id_and_local_id", ["workspaceId", "localId"])
     .index("by_workspace_id_and_updated_at", ["workspaceId", "updatedAt"]),
@@ -145,7 +147,9 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
+    purgeAfter: v.optional(v.number()), // borrado definitivo (purge.ts)
   })
+    .index("by_purge_after", ["purgeAfter"])
     .index("by_project_id", ["projectId"])
     .index("by_workspace_id_and_local_id", ["workspaceId", "localId"])
     .index("by_workspace_id_and_updated_at", ["workspaceId", "updatedAt"]),
@@ -174,7 +178,9 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
+    purgeAfter: v.optional(v.number()), // borrado definitivo (purge.ts)
   })
+    .index("by_purge_after", ["purgeAfter"])
     .index("by_candidate_id", ["candidateId"])
     .index("by_project_id", ["projectId"])
     .index("by_workspace_id_and_local_id", ["workspaceId", "localId"])
@@ -312,6 +318,15 @@ export default defineSchema({
     action: v.union(v.literal("view"), v.literal("play_media")),
     at: v.number(),
   }).index("by_interview_id_and_at", ["interviewId", "at"]),
+
+  // Los archivos de la web publicada (siteHttp.ts). Los sube scripts/publicar-web.mjs.
+  siteFile: defineTable({
+    path: v.string(), // "/index.html", "/assets/..."
+    storageId: v.id("_storage"),
+    contentType: v.string(),
+  })
+    .index("by_path", ["path"])
+    .index("by_storage_id", ["storageId"]),
 
   // Añadido por el frente A: límite de peticiones de `share.open`, que es
   // pública y sin sesión. Una fila por clave y ventana de tiempo fija; el

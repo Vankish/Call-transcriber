@@ -220,7 +220,7 @@ const retireOthers = async (
 };
 
 /** Oculta un archivo y, si nadie más usa sus trozos, los borra: ocupan y se pagan. */
-const retire = async (
+export const retire = async (
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   media: Doc<"media">,
   reason: string,
@@ -399,7 +399,11 @@ export const cleanup = internalMutation({
         .query("mediaPart")
         .withIndex("by_storage_id", (q) => q.eq("storageId", file._id))
         .first();
-      if (used === null) await ctx.storage.delete(file._id);
+      const site = await ctx.db
+        .query("siteFile")
+        .withIndex("by_storage_id", (q) => q.eq("storageId", file._id))
+        .first();
+      if (used === null && site === null) await ctx.storage.delete(file._id);
     }
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.media.cleanup, { cursor: page.continueCursor, now });

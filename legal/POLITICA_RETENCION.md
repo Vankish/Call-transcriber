@@ -60,7 +60,7 @@ Si el Responsable opta por la conservación sin plazo fijo, debe redactarla así
 
 ## 5. Procedimiento de supresión
 
-> ⚠️ **Ningún dato caduca solo, salvo los enlaces compartidos.** Al borrar la entrevista, el candidato o el proyecto se borran sus datos y sus archivos, pero los plazos de esta política se ejecutan a mano. Antes de publicar plazos (o la fórmula del apartado 2), hay que fijar quién los revisa y cada cuánto — una política de retención que nadie ejecuta deja por escrito que se prometió borrar y no se borró. [PENDIENTE: confirmar con la implementación que borrar una entrevista elimina también sus archivos, sus comentarios y sus enlaces.]
+> ⚠️ **Ningún dato caduca solo, salvo los enlaces compartidos.** Al borrar la entrevista, el candidato o el proyecto se borran sus datos y sus archivos, pero los plazos de esta política se ejecutan a mano. Antes de publicar plazos (o la fórmula del apartado 2), hay que fijar quién los revisa y cada cuánto — una política de retención que nadie ejecuta deja por escrito que se prometió borrar y no se borró. En la nube se oculta en el momento y se elimina definitivamente a los 7 días; queda solo un identificador interno sin datos personales.
 
 ### 5.1. Supresión en el equipo local (`Documentos/CallTranscriber`)
 1. Identificar los archivos de audio y vídeo asociados al candidato/proceso cuyo plazo ha vencido.
