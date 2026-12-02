@@ -87,11 +87,13 @@ export const myInterviews = query({
     for (const project of projects) {
       const interviews = await ctx.db
         .query("interview")
-        .withIndex("by_project_id", (q) => q.eq("projectId", project._id))
+        // Por fecha de la llamada, no por cuándo llegó a la nube.
+        .withIndex("by_project_id_and_deleted_at_and_created_at", (q) =>
+          q.eq("projectId", project._id).eq("deletedAt", undefined),
+        )
         .order("desc")
         .take(PER_PROJECT);
       for (const interview of interviews) {
-        if (interview.deletedAt !== undefined) continue;
         const candidate = await ctx.db.get(interview.candidateId);
         if (candidate === null || candidate.deletedAt !== undefined) continue;
         const videos = await ctx.db

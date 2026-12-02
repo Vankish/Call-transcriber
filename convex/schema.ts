@@ -182,7 +182,7 @@ export default defineSchema({
   })
     .index("by_purge_after", ["purgeAfter"])
     .index("by_candidate_id", ["candidateId"])
-    .index("by_project_id", ["projectId"])
+    .index("by_project_id_and_deleted_at_and_created_at", ["projectId", "deletedAt", "createdAt"])
     .index("by_workspace_id_and_local_id", ["workspaceId", "localId"])
     .index("by_workspace_id_and_updated_at", ["workspaceId", "updatedAt"]),
 

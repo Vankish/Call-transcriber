@@ -291,7 +291,7 @@ function MigrationPlanView({ plan, includeExternal, setIncludeExternal, busy, on
       <p className="cloud-plan-title">{t('Se subirían {n} archivos ({tam}).', { n: files, tam: formatBytes(bytes) })}</p>
       <ul className="cloud-plan-list">
         <li>{t('Audio: {n} archivos ({tam})', { n: totals.byKind.mix.files + totals.byKind.system.files, tam: formatBytes(totals.byKind.mix.bytes + totals.byKind.system.bytes) })}</li>
-        <li>{t('Vídeo: {n} archivos ({tam}). Se comprimen antes de subir.', { n: totals.byKind.video.files, tam: formatBytes(totals.byKind.video.bytes) })}</li>
+        <li>{t('Vídeo: {n} archivos ({tam}). Solo se comprimen los muy pesados.', { n: totals.byKind.video.files, tam: formatBytes(totals.byKind.video.bytes) })}</li>
         {totals.orphans.files > 0 && <li>{t('{n} archivos sin llamada a la que pertenezcan ({tam}): no se suben.', { n: totals.orphans.files, tam: formatBytes(totals.orphans.bytes) })}</li>}
         {totals.missing > 0 && <li>{t('{n} grabaciones que ya no están en este PC: no se pueden subir.', { n: totals.missing })}</li>}
       </ul>
@@ -301,6 +301,7 @@ function MigrationPlanView({ plan, includeExternal, setIncludeExternal, busy, on
           {t('Incluir también {n} archivos guardados fuera de la carpeta de grabaciones ({tam})', { n: totals.external.files, tam: formatBytes(totals.external.bytes) })}
         </label>
       )}
+      {bytes > 1e9 && <p className="warning-note">{t('El plan gratis de la nube admite 1 GB en total: con esto se llena. Activa antes el plan Starter en Convex.')}</p>}
       <p className="cloud-muted">{t('Se suben en segundo plano, de uno en uno, y se paran mientras grabas. No se mueve ni se cambia ningún archivo de este PC.')}</p>
       <div className="cloud-actions">
         <button type="button" className="primary-btn pill-btn" disabled={busy || files === 0} onClick={onRun}>{t('Subir {n} archivos', { n: files })}</button>

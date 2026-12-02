@@ -158,15 +158,15 @@ mantiene la estructura de carpetas al descargar en otro PC.
 
 - `sync.markDeleted` oculta en el momento y apunta `purgeAfter` a **7 días**, contados con el
   reloj del servidor desde que el borrado llega a la nube (un PC sin conexión lo manda después).
-- `purge.run` (interna, cada noche a las 3:00 UTC) reparte lo vencido, hasta 100 filas por
-  tabla y noche: `purge.interview` para llamadas y `purge.parent` para perfiles y carpetas, que
+- `purge.run` (interna, cada noche a las 3:00 UTC) reparte lo vencido, en lotes de 100
+  seguidos: `purge.interview` para llamadas y `purge.parent` para perfiles y carpetas, que
   arrastra lo que tienen dentro.
 - De una llamada se **borran** transcripción, comentarios, enlaces, visitas (`accessLog`) y los
   trozos de audio y vídeo. Si otra llamada viva usa los mismos trozos, esos se quedan.
 - Las filas de `interview`, `candidate`, `project` y `media` **no se borran, se vacían** (nombres,
   contacto, notas, CRM, resumen, ruta del archivo): así un PC atrasado se entera y no las
-  resucita. Conservan ids, fechas y campos técnicos: duración, estados (también
-  `candidateStatus`), consentimiento, y tamaño y hash del archivo.
+  resucita. Conservan ids, fechas y campos técnicos: tipo, estado de la
+  transcripción y tamaño del archivo.
 - Para recuperar algo dentro del plazo hay que quitar `deletedAt` y `purgeAfter` desde el panel
   de Convex, en cada fila borrada. No hay botón.
 - Un archivo sustituido o una subida cancelada sueltan sus trozos enseguida, sin esperar 7 días.

@@ -51,5 +51,9 @@ export const liveShareLink = async (
   }
   const interview = await db.get(link.interviewId);
   if (interview === null || interview.deletedAt !== undefined) return null;
+  const candidate = await db.get(interview.candidateId);
+  const project = await db.get(interview.projectId);
+  if (!candidate || candidate.deletedAt !== undefined) return null;
+  if (!project || project.deletedAt !== undefined) return null;
   return { link, interview };
 };

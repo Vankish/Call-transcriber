@@ -135,8 +135,9 @@ function createCloudSession({
           return session.token
         } catch (err) {
           // Si la red falla, la sesión sigue valiendo: ya se refrescará luego.
-          // Si es el servidor quien dice que no, hay que volver a entrar.
-          if (!err?.network) await dropSession('expired')
+          // Igual con un 5xx, un 429 o el plan agotado. Solo si el servidor dice
+          // que la sesión no vale hay que volver a entrar.
+          if (err?.auth) await dropSession('expired')
           throw err
         } finally {
           refreshing = null
