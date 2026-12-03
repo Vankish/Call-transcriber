@@ -165,8 +165,14 @@ function createUploadQueue({
     if (current) st = 'working'
     else if (pending.length && by) st = 'paused'
     else if (pending.length) st = 'waiting'
+    const byCall = {}
+    for (const it of state.items) {
+      if (it.status === 'done') continue
+      byCall[it.interviewLocalId] = it.status === 'error' || byCall[it.interviewLocalId] === 'error' ? 'error' : 'pending'
+    }
     return {
       state: st,
+      byCall,
       pausedBy: pending.length || current ? by : null,
       batch: {
         total: batch.length,
@@ -517,6 +523,11 @@ function createUploadQueue({
     return { removed: true }
   }
 
+  /** Olvida todos los archivos de una llamada que sale de la nube. */
+  async function removeInterview(interviewLocalId) {
+    for (const it of state.items.filter((x) => x.interviewLocalId === String(interviewLocalId))) await remove(it.id)
+  }
+
   /** Lista de la cola, sin los detalles internos. */
   function list() {
     return state.items.map((it) => ({
@@ -538,7 +549,7 @@ function createUploadQueue({
     }))
   }
 
-  return { load, start, stop, enqueue, setRecording, setCallConvex, pause, resume, retry: retryFailed, remove, status, list }
+  return { load, start, stop, enqueue, setRecording, setCallConvex, pause, resume, retry: retryFailed, remove, removeInterview, status, list }
 }
 
 module.exports = { createUploadQueue, mimeFor, writeJsonAtomic, readJson }

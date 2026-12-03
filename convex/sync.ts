@@ -269,6 +269,37 @@ export const markDeleted = mutation({
   },
 });
 
+/**
+ * Deshace un borrado porque el dueño vuelve a subir esa llamada. No es un push
+ * cualquiera (esos no resucitan nada): el PC lo pide expresamente. Los enlaces de
+ * cliente de antes no reviven: quitar la llamada los dio por cerrados.
+ */
+export const restore = mutation({
+  args: {
+    kind: v.union(v.literal("project"), v.literal("candidate"), v.literal("interview")),
+    localIds: v.array(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, { kind, localIds }) => {
+    checkBatch(localIds);
+    const workspaceId = await requireSyncWorkspace(ctx);
+    for (const localId of localIds) {
+      const row = await byLocalId(ctx.db, kind, workspaceId, localId);
+      if (row === null || row.deletedAt === undefined) continue;
+      await ctx.db.patch(row._id, { deletedAt: undefined, purgeAfter: undefined });
+      if (kind !== "interview") continue;
+      const links = await ctx.db
+        .query("shareLink")
+        .withIndex("by_interview_id", (q) => q.eq("interviewId", row._id as Id<"interview">))
+        .collect();
+      for (const link of links) {
+        if (link.revokedAt === undefined) await ctx.db.patch(link._id, { revokedAt: Date.now() });
+      }
+    }
+    return null;
+  },
+});
+
 const pulledTranscript = transcriptItem;
 
 /**

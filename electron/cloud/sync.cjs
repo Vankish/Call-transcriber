@@ -40,7 +40,7 @@ const emptyState = (accountKey, now) => ({
   version: STORE_VERSION,
   accountKey,
   // Desde cuándo se suben solos los archivos de las entrevistas nuevas. Lo
-  // anterior va por "Subir grabaciones antiguas", que enseña antes cuánto pesa.
+  // anterior va por "Subir todas las antiguas", que enseña antes cuánto pesa.
   mediaSince: now,
   rows: { project: {}, candidate: {}, interview: {}, transcript: {} },
   media: {},
@@ -51,6 +51,11 @@ function createCloudSync({
   storeFile,
   readData,
   enqueueMedia = async () => ({ added: 0, updated: 0, skipped: 0 }),
+  // Qué llamadas suben (call-choice.cjs). Sin él, todas.
+  choice = null,
+  // Se llama con los ids de las llamadas que salen de la nube: hay que quitar sus
+  // archivos de la cola, o al volver a subirlas se creerían ya subidos.
+  onRemoved = async () => {},
   onStatus = () => {},
   log = { info() {}, warn() {} },
   now = () => Date.now(),
@@ -208,18 +213,32 @@ function createCloudSync({
     const projects = Array.isArray(data.projects) ? data.projects : []
     const candidates = Array.isArray(data.candidates) ? data.candidates : []
     const allInterviews = Array.isArray(data.interviews) ? data.interviews : []
+    const wanted = allInterviews.filter((iv) => !choice || choice.wants(iv, !!state.rows.interview[String(iv.id)]?.h))
     // Lo que se está grabando ahora mismo no sube hasta que se pare.
-    const interviews = allInterviews.filter((iv) => !map.isRecordingInProgress(iv))
+    const interviews = wanted.filter((iv) => !map.isRecordingInProgress(iv))
+
+    // De las personas y carpetas solo sube lo que tiene alguna llamada arriba: los
+    // datos de contacto del resto no tienen por qué salir del PC.
+    const parentsOf = (list) => {
+      const cand = new Set(list.map((iv) => String(iv.candidateId)))
+      const proj = new Set(candidates.filter((c) => cand.has(String(c.id))).map((c) => String(c.projectId)))
+      return { cand, proj }
+    }
+    const up = parentsOf(interviews)
+    const keep = parentsOf(wanted)
+    const only = (rows, ids) => (choice ? rows.filter((r) => ids.has(String(r.id))) : rows)
 
     const todo = {
-      project: changed('project', projects.map(map.toProjectItem)),
-      candidate: changed('candidate', candidates.map(map.toCandidateItem)),
+      project: changed('project', only(projects, up.proj).map(map.toProjectItem)),
+      candidate: changed('candidate', only(candidates, up.cand).map(map.toCandidateItem)),
       interview: changed('interview', interviews.map(map.toInterviewItem)),
     }
     // Las transcripciones solo de entrevistas que ya están arriba (o van ahora).
     const transcripts = changed('transcript', interviews.map(map.toTranscriptItem).filter(Boolean))
 
-    const deletions = plannedDeletions({ projects, candidates, interviews: allInterviews })
+    const deletions = plannedDeletions({ projects, candidates, interviews: allInterviews }, {
+      project: only(projects, keep.proj), candidate: only(candidates, keep.cand), interview: wanted,
+    })
     const total = todo.project.length + todo.candidate.length + todo.interview.length + transcripts.length
       + deletions.reduce((s, d) => s + d.ids.length, 0)
 
@@ -229,6 +248,7 @@ function createCloudSync({
 
     // El orden importa: un perfil necesita su proyecto arriba, y una entrevista su perfil.
     let pushed = 0
+    await restoreBeforePush(todo, interviews, candidates)
     pushed += await pushBatches('project', 'sync:pushProjects', todo.project, progress)
     pushed += await pushBatches('candidate', 'sync:pushCandidates', todo.candidate, progress)
     pushed += await pushBatches('interview', 'sync:pushInterviews', todo.interview, progress)
@@ -250,14 +270,26 @@ function createCloudSync({
       progress(1)
     }
 
-    for (const { kind, table, ids } of deletions) {
+    // Con algo por aplicar arriba no se retiran perfiles ni carpetas: una llamada
+    // que se acaba de mover puede seguir colgando del perfil de antes, y se iría con él.
+    const unresolved = ['project', 'candidate', 'interview'].some((t) => todo[t].some((r) => state.rows[t][r.id]?.h !== r.h))
+    const local = {
+      project: new Set(projects.map((p) => String(p.id))),
+      candidate: new Set(candidates.map((c) => String(c.id))),
+      interview: new Set(allInterviews.map((iv) => String(iv.id))),
+    }
+    for (const { kind, table, ids: all } of deletions) {
+      const ids = table === 'interview' || !unresolved ? all : all.filter((id) => !local[table].has(id))
       for (let i = 0; i < ids.length; i += BATCH) {
         if (!callConvex) break
         const chunk = ids.slice(i, i + BATCH)
         // Aplicado o saltado (no estaba arriba): en los dos casos ya no hay nada que seguir.
         await callConvex('mutation', 'sync:markDeleted', { kind, localIds: chunk, deletedAt: now() })
+        if (table === 'interview') await onRemoved(chunk)
         for (const id of chunk) {
-          delete state.rows[table][id]
+          // Lo que sigue en el PC se recuerda como retirado: si vuelve, hay que recuperarlo arriba.
+          if (local[table].has(id)) state.rows[table][id] = { removed: true, u: state.rows[table][id]?.u ?? 0 }
+          else delete state.rows[table][id]
           if (table === 'interview') { delete state.rows.transcript[id]; delete state.media[id] }
         }
         await save()
@@ -278,7 +310,7 @@ function createCloudSync({
    * no porque se hayan borrado todas las carpetas, y borrar arriba todo el
    * histórico por un archivo vacío sería un desastre difícil de deshacer.
    */
-  function plannedDeletions({ projects, candidates, interviews }) {
+  function plannedDeletions({ projects, candidates, interviews }, kept) {
     if (!projects.length && !candidates.length && !interviews.length) {
       const had = TABLES.some((t) => Object.keys(state.rows[t]).length)
       if (had) log.warn('[nube] el archivo de datos está vacío: no se borra nada en la nube')
@@ -289,16 +321,41 @@ function createCloudSync({
       candidate: new Set(candidates.map((c) => String(c.id))),
       interview: new Set(interviews.map((iv) => String(iv.id))),
     }
+    const keptIds = {
+      project: new Set(kept.project.map((p) => String(p.id))),
+      candidate: new Set(kept.candidate.map((c) => String(c.id))),
+      interview: new Set(kept.interview.map((iv) => String(iv.id))),
+    }
     const out = []
     // De hijos a padres, para que nada quede apuntando a algo ya borrado.
     for (const table of ['interview', 'candidate', 'project']) {
-      const ids = Object.keys(state.rows[table]).filter((id) => !present[table].has(id))
+      const ids = Object.keys(state.rows[table]).filter((id) => !keptIds[table].has(id))
       // Solo lo que de verdad llegó arriba; lo que nunca se aplicó se olvida y ya.
       const uploaded = ids.filter((id) => state.rows[table][id]?.h)
-      for (const id of ids) if (!state.rows[table][id]?.h) delete state.rows[table][id]
+      for (const id of ids) if (!state.rows[table][id]?.h && !present[table].has(id)) delete state.rows[table][id]
       if (uploaded.length) out.push({ kind: table, table, ids: uploaded })
     }
     return out
+  }
+
+  /**
+   * Lo borrado arriba no resucita con un push. Lo que se sacó de la nube (o se
+   * pide a mano) se recupera antes, de padres a hijos.
+   */
+  async function restoreBeforePush(todo, interviews, candidates) {
+    if (!choice) return
+    const asked = interviews.filter((iv) => choice.explicit(iv.id) && !state.rows.interview[String(iv.id)]?.h)
+    const cand = new Set(asked.map((iv) => String(iv.candidateId)))
+    const proj = new Set(candidates.filter((c) => cand.has(String(c.id))).map((c) => String(c.projectId)))
+    const askedIds = { project: proj, candidate: cand, interview: new Set(asked.map((iv) => String(iv.id))) }
+    for (const table of ['project', 'candidate', 'interview']) {
+      const ids = todo[table].map((r) => r.id)
+        .filter((id) => !state.rows[table][id]?.h && (state.rows[table][id]?.removed || askedIds[table].has(id)))
+      for (let i = 0; i < ids.length; i += BATCH) {
+        if (!callConvex) throw Object.assign(new Error('sesión cerrada'), { code: 'no-session' })
+        await callConvex('mutation', 'sync:restore', { kind: table, localIds: ids.slice(i, i + BATCH) })
+      }
+    }
   }
 
   /** Mete en la cola de subidas los archivos de las entrevistas nuevas que ya están arriba. */
@@ -308,8 +365,7 @@ function createCloudSync({
     for (const iv of interviews) {
       const id = String(iv.id)
       if (!state.rows.interview[id]?.h) continue
-      const created = map.isoToMs(iv.createdAt, 0)
-      if (created < (state.mediaSince || 0)) continue
+      if (choice ? !choice.wantsMedia(iv) : map.isoToMs(iv.createdAt, 0) < (state.mediaSince || 0)) continue
       const files = map.mediaEntriesOf(iv)
       if (!files.length) continue
       const key = files.map((f) => `${f.kind}=${f.filePath}`).join('|')
@@ -332,6 +388,14 @@ function createCloudSync({
     schedule,
     runNow,
     status: () => ({ ...status }),
+    /** Ids de las llamadas que están arriba. */
+    uploadedCalls: () => (state && accountKey ? Object.keys(state.rows.interview).filter((id) => state.rows.interview[id].h) : []),
+    /** Tras cambiar a mano qué sube: lo dado por perdido se vuelve a intentar. */
+    choiceChanged: () => {
+      if (state) for (const t of TABLES) for (const m of Object.values(state.rows[t])) { delete m.gaveUp; delete m.skips }
+      if (running) again = true
+      schedule(0)
+    },
     /** Para las pruebas y el panel: lo que se recuerda como subido. */
     debugState: () => (state ? JSON.parse(JSON.stringify(state)) : null),
     stop: () => { clearTimeout(timer); timer = null; callConvex = null },

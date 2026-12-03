@@ -14,12 +14,14 @@
 //   cloud:cancel-google
 //   cloud:sign-out
 //   cloud:sync-now
+//   cloud:set-calls            { ids, wanted }: subir esas llamadas o sacarlas de la nube
 //   evento cloud:status        el mismo objeto que cloud:status, cada vez que cambia
 
 const path = require('node:path')
 const { createConvexHttp } = require('./convex-http.cjs')
 const { createCloudSession } = require('./session.cjs')
 const { createCloudSync } = require('./sync.cjs')
+const { createCallChoice } = require('./call-choice.cjs')
 const { tr } = require('../i18n.cjs')
 
 const CALLBACK_PATH = '/convex-auth'
@@ -55,7 +57,7 @@ function registerCloudIpc({
   if (!http) {
     const off = () => ({ ok: false, errorCode: 'not-configured' })
     ipcMain.handle('cloud:status', () => ({ configured: false, session: null, sync: null }))
-    for (const ch of ['cloud:sign-in-password', 'cloud:sign-in-google', 'cloud:cancel-google', 'cloud:sign-out', 'cloud:sync-now']) {
+    for (const ch of ['cloud:sign-in-password', 'cloud:sign-in-google', 'cloud:cancel-google', 'cloud:sign-out', 'cloud:sync-now', 'cloud:set-calls']) {
       ipcMain.handle(ch, off)
     }
     return {
@@ -69,11 +71,13 @@ function registerCloudIpc({
   let session = null
   let sync = null
   let connectedKey = null
+  let choice = null
 
   const fullStatus = () => ({
     configured: true,
     session: session ? session.status() : { state: 'signed-out', error: null, email: null, name: null, provider: null, workspaceId: null },
     sync: sync ? sync.status() : null,
+    calls: choice ? { ...choice.snapshot(), up: sync ? sync.uploadedCalls() : [] } : null,
   })
   const push = () => send(fullStatus())
 
@@ -104,7 +108,10 @@ function registerCloudIpc({
       onChange: () => { push(); void connect().catch((err) => log.warn(`[nube] ${err.message}`)) },
       log,
     })
+    choice = await createCallChoice({ storeFile: path.join(userData, 'cloud-calls.json') })
     sync = createCloudSync({
+      choice,
+      onRemoved: async (ids) => { for (const id of ids) await uploads.removeInterview(id) },
       storeFile: path.join(userData, 'cloud-sync-state.json'),
       readData,
       enqueueMedia: (entries) => uploads.enqueue(entries),
@@ -112,6 +119,7 @@ function registerCloudIpc({
       log,
       ...syncOptions,
     })
+    uploads.setMigrationFilter?.((iv) => choice.explicit(iv.id) === undefined && !choice.wantsMedia(iv))
     await session.load()
     // Con la sesión guardada se conecta ya (el espacio va en ella) y luego se
     // comprueba con el servidor; sin red, se queda conectada y reintenta.
@@ -136,6 +144,15 @@ function registerCloudIpc({
   ipcMain.handle('cloud:sign-in-google', withReady(async () => ({ session: await session.signInWithGoogle() })))
   ipcMain.handle('cloud:cancel-google', withReady(async () => ({ cancelled: session.cancelOAuth() })))
   ipcMain.handle('cloud:sign-out', withReady(async () => { await session.signOut(); return {} }))
+  ipcMain.handle('cloud:set-calls', withReady(async ({ ids, wanted }) => {
+    const list = (Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && id)
+    await choice.set(list, wanted === true)
+    // Sin esperar a la red: lo que se estuviera subiendo se corta ya.
+    if (wanted !== true) for (const id of list) await uploads.removeInterview(id)
+    sync.choiceChanged()
+    push()
+    return {}
+  }))
   ipcMain.handle('cloud:sync-now', withReady(async () => {
     const r = await sync.runNow()
     if (!r.ok && r.error) throw r.error

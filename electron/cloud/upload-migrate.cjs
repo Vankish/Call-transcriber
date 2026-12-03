@@ -30,7 +30,8 @@ const PATH_FIELD = { mix: 'recordingFilePath', system: 'systemAudioFilePath', vi
 // writeDurationHeader y recording:convert en main.cjs): no son grabaciones.
 const isLeftover = (name) => /\.(fixed|partial)\.[^.]+$/i.test(name) || /\.tmp$/i.test(name)
 
-const norm = (p) => path.resolve(String(p)).toLowerCase()
+// Las entrevistas guardan la ruta relativa a la carpeta de grabaciones (las muy antiguas, entera).
+const normIn = (root) => (p) => path.resolve(root, String(p)).toLowerCase()
 const toRel = (root, file) => path.relative(root, file).split(path.sep).join('/')
 
 async function walk(dir, out = []) {
@@ -63,6 +64,7 @@ function parseName(fileName) {
  */
 async function planMigration({ data, root }) {
   const interviews = Array.isArray(data?.interviews) ? data.interviews : []
+  const norm = normIn(root)
   const candidates = new Map((data?.candidates || []).map((c) => [c.id, c]))
   const projects = new Map((data?.projects || []).map((p) => [p.id, p]))
   const byId = new Map(interviews.map((iv) => [String(iv.id), iv]))
@@ -144,7 +146,7 @@ async function planMigration({ data, root }) {
   const covered = new Set(items.map((it) => `${it.interviewLocalId}:${it.kind}`))
   for (const iv of interviews) {
     for (const [kind, field] of Object.entries(PATH_FIELD)) {
-      const p = iv[field]
+      const p = iv[field] ? path.resolve(root, iv[field]) : null
       if (!p || seen.has(norm(p)) || covered.has(`${iv.id}:${kind}`)) continue
       const st = await fsp.stat(p).catch(() => null)
       if (!st?.isFile()) { missing.push({ interviewLocalId: String(iv.id), kind, filePath: p }); continue }

@@ -2574,6 +2574,7 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sa
 .audio-cloud--local:hover { background: #fef3c7; }
 .audio-cloud--error { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
 .audio-cloud--error:hover { background: #fee2e2; }
+.audio-cloud-group { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 
 .rec-row-edit-wrap { display: flex; align-items: center; gap: 4px; }
 .rec-row-edit-input { border: 1px solid #bfdbfe; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 13px; }

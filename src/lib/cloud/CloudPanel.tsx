@@ -58,7 +58,6 @@ export function CloudPanel() {
   const [formError, setFormError] = useState<string | null>(null)
   const [plan, setPlan] = useState<CloudMigrationPlan | null>(null)
   const [planBusy, setPlanBusy] = useState(false)
-  const [includeExternal, setIncludeExternal] = useState(false)
   const [migrationNote, setMigrationNote] = useState<string | null>(null)
 
   useEffect(() => {
@@ -115,17 +114,19 @@ export function CloudPanel() {
     setPlanBusy(true)
     const p = await desk.cloudMigrationPlan?.().catch(() => null)
     setPlanBusy(false)
-    if (p) { setPlan(p); setIncludeExternal(false) } else setMigrationNote(t('No se pudo revisar la carpeta de grabaciones.'))
+    if (p) setPlan(p)
+    else setMigrationNote(t('No se pudo revisar la carpeta de grabaciones.'))
   }
 
   const runMigration = async () => {
+    if (!plan) return
     setPlanBusy(true)
-    const r = await desk.cloudMigrationRun?.({ includeExternal }).catch(() => null)
+    const r = await desk.cloudSetCalls?.({ ids: plan.callIds, wanted: true }).catch(() => null)
     setPlanBusy(false)
     setPlan(null)
-    setMigrationNote(r
-      ? t('{n} archivos añadidos a la cola de subida.', { n: r.added + r.updated })
-      : t('No se pudieron añadir los archivos a la cola.'))
+    setMigrationNote(r?.ok
+      ? t('{n} llamadas antiguas van a subirse a la nube.', { n: plan.callIds.length })
+      : t('No se pudo guardar la elección. Prueba otra vez.'))
   }
 
   // ── Estado de arriba ──────────────────────────────────────────────────────
@@ -225,13 +226,13 @@ export function CloudPanel() {
           <div className="cloud-migration">
             {!plan && (
               <div className="cloud-row">
-                <span className="cloud-muted">{t('Las llamadas que grabes a partir de ahora se suben solas. Las de antes, cuando tú digas.')}</span>
+                <span className="cloud-muted">{t('Las llamadas que grabes a partir de ahora se suben solas. Las de antes se quedan en este PC: súbelas una a una desde su botón o todas aquí. Cualquiera se puede sacar de la nube después.')}</span>
                 <button type="button" className="secondary-btn" disabled={planBusy} onClick={() => void loadPlan()}>
-                  {planBusy ? t('Revisando…') : t('Subir grabaciones antiguas')}
+                  {planBusy ? t('Revisando…') : t('Subir todas las antiguas')}
                 </button>
               </div>
             )}
-            {plan && <MigrationPlanView plan={plan} includeExternal={includeExternal} setIncludeExternal={setIncludeExternal} busy={planBusy} onRun={() => void runMigration()} onCancel={() => setPlan(null)} />}
+            {plan && <MigrationPlanView plan={plan} busy={planBusy} onRun={() => void runMigration()} onCancel={() => setPlan(null)} />}
             {migrationNote && <p className="cloud-muted">{migrationNote}</p>}
           </div>
         </>
@@ -275,36 +276,28 @@ function UploadProgress({ upload }: { upload: CloudUploadStatus | null }) {
   )
 }
 
-function MigrationPlanView({ plan, includeExternal, setIncludeExternal, busy, onRun, onCancel }: {
+function MigrationPlanView({ plan, busy, onRun, onCancel }: {
   plan: CloudMigrationPlan
-  includeExternal: boolean
-  setIncludeExternal: (v: boolean) => void
   busy: boolean
   onRun: () => void
   onCancel: () => void
 }) {
   const { totals } = plan
-  const files = totals.files + (includeExternal ? totals.external.files : 0)
-  const bytes = totals.bytes + (includeExternal ? totals.external.bytes : 0)
+  const files = totals.files + totals.external.files
+  const bytes = totals.bytes + totals.external.bytes
   return (
     <div className="cloud-plan">
-      <p className="cloud-plan-title">{t('Se subirían {n} archivos ({tam}).', { n: files, tam: formatBytes(bytes) })}</p>
+      <p className="cloud-plan-title">{t('Se subirían {llamadas} llamadas con sus datos y transcripciones, y {n} archivos ({tam}).', { llamadas: plan.callIds.length, n: files, tam: formatBytes(bytes) })}</p>
       <ul className="cloud-plan-list">
         <li>{t('Audio: {n} archivos ({tam})', { n: totals.byKind.mix.files + totals.byKind.system.files, tam: formatBytes(totals.byKind.mix.bytes + totals.byKind.system.bytes) })}</li>
         <li>{t('Vídeo: {n} archivos ({tam}). Solo se comprimen los muy pesados.', { n: totals.byKind.video.files, tam: formatBytes(totals.byKind.video.bytes) })}</li>
         {totals.orphans.files > 0 && <li>{t('{n} archivos sin llamada a la que pertenezcan ({tam}): no se suben.', { n: totals.orphans.files, tam: formatBytes(totals.orphans.bytes) })}</li>}
         {totals.missing > 0 && <li>{t('{n} grabaciones que ya no están en este PC: no se pueden subir.', { n: totals.missing })}</li>}
       </ul>
-      {totals.external.files > 0 && (
-        <label className="cloud-check">
-          <input type="checkbox" checked={includeExternal} onChange={e => setIncludeExternal(e.target.checked)} />
-          {t('Incluir también {n} archivos guardados fuera de la carpeta de grabaciones ({tam})', { n: totals.external.files, tam: formatBytes(totals.external.bytes) })}
-        </label>
-      )}
       {bytes > 1e9 && <p className="warning-note">{t('El plan gratis de la nube admite 1 GB en total: con esto se llena. Activa antes el plan Starter en Convex.')}</p>}
       <p className="cloud-muted">{t('Se suben en segundo plano, de uno en uno, y se paran mientras grabas. No se mueve ni se cambia ningún archivo de este PC.')}</p>
       <div className="cloud-actions">
-        <button type="button" className="primary-btn pill-btn" disabled={busy || files === 0} onClick={onRun}>{t('Subir {n} archivos', { n: files })}</button>
+        <button type="button" className="primary-btn pill-btn" disabled={busy || plan.callIds.length === 0} onClick={onRun}>{t('Subir {n} llamadas', { n: plan.callIds.length })}</button>
         <button type="button" className="secondary-btn" disabled={busy} onClick={onCancel}>{t('Cancelar')}</button>
       </div>
     </div>

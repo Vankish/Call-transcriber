@@ -217,6 +217,8 @@ type CloudMediaKind = 'mix' | 'system' | 'video'
 
 /** Lo que manda `cloud:upload-progress` y devuelve `cloudUploadStatus`. */
 type CloudUploadStatus = {
+  /** Llamadas con archivos por subir o que han fallado. */
+  byCall: Record<string, 'pending' | 'error'>
   /** working = subiendo o preparando; paused = hay cola pero algo la frena; waiting = esperando para reintentar. */
   state: 'idle' | 'working' | 'paused' | 'waiting'
   pausedBy: 'user' | 'recording' | 'no-session' | null
@@ -274,6 +276,8 @@ type CloudMigrationFile = {
 }
 
 type CloudMigrationPlan = {
+  /** Todas las llamadas antiguas que faltan, también las que no tienen grabación. */
+  callIds: string[]
   root: string
   createdAt: number
   items: CloudMigrationFile[]
@@ -327,6 +331,8 @@ type CloudStatus = {
   configured: boolean
   session: CloudSessionStatus | null
   sync: CloudSyncStatus | null
+  /** Qué llamadas van a la nube: las de después de `since`, salvo lo elegido a mano en `calls`. */
+  calls?: { since: number; calls: Record<string, boolean>; up: string[] } | null
 }
 
 type CloudResult = { ok: boolean; errorCode?: CloudErrorCode | string; error?: string }
@@ -389,7 +395,7 @@ interface Window {
     cloudUploadSetRecording?: (value: boolean) => Promise<{ ok: boolean }>
     onCloudUploadProgress?: (cb: (status: CloudUploadStatus) => void) => () => void
     cloudMigrationPlan?: () => Promise<CloudMigrationPlan>
-    cloudMigrationRun?: (options?: { includeExternal?: boolean }) => Promise<CloudEnqueueResult>
+    cloudSetCalls?: (payload: { ids: string[]; wanted: boolean }) => Promise<CloudResult>
     cloudStatus?: () => Promise<CloudStatus>
     cloudSignInPassword?: (payload: { email: string; password: string; flow: 'signIn' | 'signUp'; name?: string }) => Promise<CloudResult>
     cloudSignInGoogle?: () => Promise<CloudResult>

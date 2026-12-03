@@ -55,6 +55,21 @@ describe("sync desde el escritorio", () => {
     expect(pulled.interviews).toEqual([expect.objectContaining({ localId: "i1", deletedAt })]);
   });
 
+  test("restore recupera lo quitado para volver a subirlo, y solo lo propio", async () => {
+    const h = await setup();
+    const o = await h.owner();
+    const other = await h.owner("otra@example.com");
+    await o.as.mutation(api.sync.markDeleted, { kind: "interview", localIds: ["i1"], deletedAt: T0 + 100 });
+    await other.as.mutation(api.sync.restore, { kind: "interview", localIds: ["i1"] });
+    expect((await h.t.run((ctx) => ctx.db.get(o.i1)))?.deletedAt).toBe(T0 + 100);
+    await o.as.mutation(api.sync.restore, { kind: "interview", localIds: ["i1", "no-existe"] });
+    const row = await h.t.run((ctx) => ctx.db.get(o.i1));
+    expect(row?.deletedAt).toBeUndefined();
+    expect(row?.purgeAfter).toBeUndefined();
+    const again = await o.as.mutation(api.sync.pushInterviews, { items: [interview("i1", "c1", T0 + 200)] });
+    expect(again.applied).toEqual(["i1"]);
+  });
+
   test("un hijo sin su padre arriba se salta sin tirar el lote", async () => {
     const h = await setup();
     const o = await h.owner();

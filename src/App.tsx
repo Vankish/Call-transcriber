@@ -54,6 +54,8 @@ import {
 import { Select } from './Select'
 import { AuthScreen } from './AuthScreen'
 import { CloudPanel } from './lib/cloud/CloudPanel'
+import { CallCloudBadge } from './lib/cloud/CallCloudBadge'
+import { useCloudCalls } from './lib/cloud/useCloudCalls'
 import { useCloudAvailable } from './lib/cloud/useCloudAvailable'
 import { esIdioma, getIdioma, idiomaDelSistema, k, locale, setIdioma, t } from './i18n'
 import type { Idioma } from './i18n'
@@ -520,6 +522,7 @@ function App() {
   const [profileScreenTab, setProfileScreenTab] = useState<ProfileScreenTab>('perfil')
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const cloudAvailable = useCloudAvailable()
+  const cloudCalls = useCloudCalls()
   const [searchQuery, setSearchQuery] = useState('')
   const [projectSearchQuery, setProjectSearchQuery] = useState('')
   const [projectStatusFilter, setProjectStatusFilter] = useState<'all' | 'active' | 'closed'>('all')
@@ -3688,6 +3691,7 @@ function App() {
                     </span>
                   )}
                   {renderAudioCloudBadge(iv)}
+                  <CallCloudBadge id={iv.id} createdAt={iv.createdAt} inProgress={iv.status === 'recording' || iv.status === 'paused'} cloud={cloudCalls} onError={m => toast(m, 'error')} />
                 </div>
                 <span className={`rec-row-badge${isDone ? ' rec-row-badge--done' : isError ? ' rec-row-badge--error' : isTranscribing ? ' rec-row-badge--transcribing' : ' rec-row-badge--pending'}`}>
                   {isDone ? <><DotFilled /> {t('Transcrita')}</> : isError ? <><WarnTriangle /> {t('Error')}</> : isTranscribing ? <><span className="spinner" style={{width:8,height:8,display:'inline-block',verticalAlign:'middle',marginRight:2}}/> {t('Transcribiendo')}</> : <><DotRing /> {t('Pendiente')}</>}

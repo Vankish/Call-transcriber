@@ -394,3 +394,27 @@ test('vídeo pesado: se comprime a un temporal, sube el mp4 y el original no se 
   assert.equal(sha(await fsp.readFile(input)), original, 'el original no cambia')
   assert.deepEqual(await fsp.readdir(path.join(dir, 'userData', 'cloud-upload-tmp')), [], 'el temporal se borra')
 })
+
+test('ipc: acepta las rutas relativas que guardan las entrevistas, y quitar una llamada limpia la cola', async () => {
+  const { registerUploadIpc } = require('../../electron/cloud/upload-ipc.cjs')
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'ct-rel-'))
+  await fsp.mkdir(path.join(root, 'Carpeta'))
+  await fsp.writeFile(path.join(root, 'Carpeta', 'a.mp3'), 'x')
+  const ud = await fsp.mkdtemp(path.join(os.tmpdir(), 'ct-ud-'))
+  const handlers = {}
+  const up = registerUploadIpc({
+    ipcMain: { handle: (ch, fn) => { handlers[ch] = fn } },
+    app: { whenReady: async () => {}, getPath: () => ud },
+    ffmpegPath: null, readData: async () => ({ interviews: [] }), recordingsRoot: () => root, getWindow: () => null, log: { info() {}, warn() {} },
+  })
+  const entry = { filePath: path.join('Carpeta', 'a.mp3'), interviewLocalId: 'i1', kind: 'mix' }
+  assert.deepEqual(await up.enqueue([entry]), { added: 1, updated: 0, skipped: 0 })
+  assert.equal((await handlers['cloud:upload-list']())[0].localRelPath, 'Carpeta/a.mp3')
+  assert.equal((await up.enqueue([{ ...entry, filePath: path.join('..', 'config.json') }])).skipped, 1)
+  await up.removeInterview('i1')
+  assert.equal((await handlers['cloud:upload-list']()).length, 0)
+  assert.equal((await up.enqueue([entry])).added, 1, 'se puede volver a subir')
+  await up.stop()
+  await fsp.rm(root, { recursive: true, force: true })
+  await fsp.rm(ud, { recursive: true, force: true })
+})

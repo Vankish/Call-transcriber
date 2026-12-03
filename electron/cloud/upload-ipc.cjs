@@ -13,13 +13,14 @@
 
 const path = require('node:path')
 const { createUploadQueue } = require('./upload-queue.cjs')
-const { planMigration, runMigration } = require('./upload-migrate.cjs')
+const { planMigration } = require('./upload-migrate.cjs')
 
 const PATH_FIELDS = ['recordingFilePath', 'systemAudioFilePath', 'videoFilePath']
 
 function registerUploadIpc({ ipcMain, app, ffmpegPath, readData, recordingsRoot, getWindow, log }) {
   let queue = null
-  let lastPlan = null
+  // Qué llamadas entran en "Subir llamadas antiguas" (lo pone cloud-ipc.cjs).
+  let migrationFilter = () => true
   const recordingBy = { streams: false, app: false }
 
   const send = (channel, payload) => {
@@ -59,7 +60,7 @@ function registerUploadIpc({ ipcMain, app, ffmpegPath, readData, recordingsRoot,
     const data = await readData()
     const set = new Set()
     for (const iv of data?.interviews || []) {
-      for (const f of PATH_FIELDS) if (iv[f]) set.add(path.resolve(iv[f]).toLowerCase())
+      for (const f of PATH_FIELDS) if (iv[f]) set.add(path.resolve(recordingsRoot(), iv[f]).toLowerCase())
     }
     return set
   }
@@ -83,7 +84,7 @@ function registerUploadIpc({ ipcMain, app, ffmpegPath, readData, recordingsRoot,
     const ok = []
     let rejected = 0
     for (const e of Array.isArray(entries) ? entries : []) {
-      const file = e?.filePath ? path.resolve(String(e.filePath)) : null
+      const file = e?.filePath ? path.resolve(root, String(e.filePath)) : null // las entrevistas la guardan relativa a la carpeta de grabaciones
       if (!file) { rejected++; continue }
       const inside = isInside(root, file)
       if (!inside && !linked.has(file.toLowerCase())) { rejected++; continue }
@@ -107,20 +108,13 @@ function registerUploadIpc({ ipcMain, app, ffmpegPath, readData, recordingsRoot,
   ipcMain.handle('cloud:upload-remove', async (_event, payload) => (await ensure()).remove(String(payload?.id || '')))
   ipcMain.handle('cloud:upload-set-recording', (_event, value) => { setRecordingFrom('app', value); return { ok: true } })
 
-  // Calcula (y recuerda) el plan sin tocar nada. Devuelve el plan entero: la
-  // interfaz enseña los totales y, si se le pide, la lista de huérfanos.
+  // Calcula el plan sin tocar nada: la interfaz enseña los totales. Subirlas es
+  // elegir sus llamadas (cloud:set-calls) y la sincronización hace el resto.
   ipcMain.handle('cloud:migration-plan', async () => {
     const data = await readData()
-    lastPlan = await planMigration({ data: data || {}, root: recordingsRoot() })
-    return lastPlan
-  })
-
-  // Ejecuta el último plan enseñado (o uno nuevo si no hay): mete sus archivos
-  // en la cola. { includeExternal?: boolean }
-  ipcMain.handle('cloud:migration-run', async (_event, options) => {
-    const q = await ensure()
-    if (!lastPlan) lastPlan = await planMigration({ data: (await readData()) || {}, root: recordingsRoot() })
-    return runMigration(q, lastPlan, { includeExternal: !!options?.includeExternal })
+    const left = (data?.interviews || []).filter(migrationFilter)
+    const plan = await planMigration({ data: { ...data, interviews: left }, root: recordingsRoot() })
+    return { ...plan, callIds: left.map((iv) => String(iv.id)) }
   })
 
   void ensure()
@@ -130,6 +124,8 @@ function registerUploadIpc({ ipcMain, app, ffmpegPath, readData, recordingsRoot,
     setCallConvex: async (fn) => (await ensure()).setCallConvex(fn),
     /** Lo usa la sincronización para subir los archivos de las entrevistas nuevas. */
     enqueue: enqueueChecked,
+    removeInterview: async (id) => (await ensure()).removeInterview(id),
+    setMigrationFilter: (fn) => { migrationFilter = fn },
     /** main.cjs avisa de que hay pistas grabándose. */
     setRecordingStreams: (value) => setRecordingFrom('streams', value),
     /** Al cerrar la app. Lo que esté a medias se reanuda en el próximo arranque. */

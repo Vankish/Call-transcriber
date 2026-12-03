@@ -11,6 +11,7 @@ const http = require('node:http')
 
 const map = require('../../electron/cloud/sync-map.cjs')
 const { createCloudSync, BATCH, MAX_SKIPS } = require('../../electron/cloud/sync.cjs')
+const { createCallChoice } = require('../../electron/cloud/call-choice.cjs')
 const { createCloudSession, jwtPayload } = require('../../electron/cloud/session.cjs')
 const { createConvexHttp, normalizeConvexUrl } = require('../../electron/cloud/convex-http.cjs')
 const { resolveConvexUrl, fromDotenv } = require('../../electron/cloud/convex-url.cjs')
@@ -95,6 +96,10 @@ function createFakeConvex() {
       db.transcript.set(a.interviewLocalId, { ...a })
       return { applied: [a.interviewLocalId], skipped: [] }
     },
+    'sync:restore': ({ kind, localIds }) => {
+      for (const id of localIds) { const row = db[kind].get(id); if (row) delete row.deletedAt }
+      return null
+    },
     'sync:markDeleted': ({ kind, localIds, deletedAt }) => {
       const applied = []
       const skipped = []
@@ -120,13 +125,15 @@ function createFakeConvex() {
   return { db, calls, callConvex, failNextWith: (err) => { failNext = err }, countOf: (p) => calls.filter((c) => c.path === p).length }
 }
 
-async function makeSync({ data, convex, enqueued = [], now } = {}) {
+async function makeSync({ data, convex, enqueued = [], now, choice = null, onRemoved } = {}) {
   const storeFile = await tmpFile('cloud-sync-state.json')
   const box = { data }
   let t = MS + 1_000_000
   const sync = createCloudSync({
     storeFile,
     readData: async () => box.data,
+    choice,
+    ...(onRemoved ? { onRemoved } : {}),
     enqueueMedia: async (entries) => { enqueued.push(...entries); return { added: entries.length, updated: 0, skipped: 0 } },
     now: now || (() => (t += 1000)),
     debounceMs: 10,
@@ -339,6 +346,67 @@ test('archivos: solo de entrevistas nuevas ya subidas, una vez, y lo antiguo no'
   assert.equal(enqueued.length, 3, 'no se vuelve a encolar lo mismo')
 })
 
+test('elección por llamada: lo antiguo no sube, se sube a mano, se quita y vuelve', async () => {
+  const convex = createFakeConvex()
+  const storeFile = await tmpFile('cloud-calls.json')
+  const since = MS + 500_000
+  const choice = await createCallChoice({ storeFile, now: () => since })
+  const file = { recordingFilePath: 'Carpeta\\x.mp3' }
+  const data = {
+    projects: [project('p1'), project('p2')],
+    candidates: [candidate('c1', 'p1'), candidate('c2', 'p2')],
+    interviews: [interview('viejo', 'c1', file), interview('nuevo', 'c2', { ...file, createdAt: new Date(since + 1000).toISOString() })],
+  }
+  const enqueued = []
+  const removed = []
+  const { sync } = await makeSync({ data, convex, enqueued, choice, onRemoved: async (ids) => { removed.push(...ids) } })
+  await sync.runNow()
+  // De lo antiguo no sube nada: ni la llamada ni la persona ni la carpeta.
+  assert.deepEqual([...convex.db.interview.keys()], ['nuevo'])
+  assert.deepEqual([...convex.db.candidate.keys()], ['c2'])
+  assert.deepEqual([...convex.db.project.keys()], ['p2'])
+
+  await choice.set(['viejo'], true)
+  await sync.runNow()
+  assert.deepEqual(sync.uploadedCalls().sort(), ['nuevo', 'viejo'])
+  assert.deepEqual(enqueued.map((e) => e.interviewLocalId), ['nuevo', 'viejo'])
+
+  await choice.set(['viejo', 'nuevo'], false)
+  await sync.runNow()
+  assert.deepEqual(sync.uploadedCalls(), [])
+  assert.deepEqual(removed.sort(), ['nuevo', 'viejo'])
+  for (const t of ['interview', 'candidate', 'project']) for (const row of convex.db[t].values()) assert.ok(row.deletedAt, t)
+  const n = convex.calls.length
+  await sync.runNow()
+  assert.equal(convex.calls.length, n, 'quitarlo se manda una sola vez')
+
+  // La elección sobrevive a un reinicio y lo quitado puede volver, con sus archivos.
+  const again = await createCallChoice({ storeFile, now: () => since + 9e9 })
+  assert.equal(again.snapshot().since, since)
+  assert.equal(again.explicit('viejo'), false)
+  await choice.set(['viejo'], true)
+  await sync.runNow()
+  for (const [t, id] of [['project', 'p1'], ['candidate', 'c1'], ['interview', 'viejo']]) assert.equal(convex.db[t].get(id).deletedAt, undefined)
+  assert.deepEqual(sync.uploadedCalls(), ['viejo'])
+  assert.equal(enqueued.length, 3)
+})
+
+test('si se pierde el archivo de elecciones, la nube no se vacía', async () => {
+  const convex = createFakeConvex()
+  const data = { projects: [project('p1')], candidates: [candidate('c1', 'p1')], interviews: [interview('i1', 'c1')] }
+  const storeFile = await tmpFile('cloud-calls.json')
+  const a = await createCallChoice({ storeFile, now: () => MS - 1 })
+  const { sync, storeFile: state } = await makeSync({ data, convex, choice: a })
+  await sync.runNow()
+  sync.stop()
+  const lost = await createCallChoice({ storeFile: await tmpFile('otro.json'), now: () => MS + 9e9 })
+  const b = createCloudSync({ storeFile: state, readData: async () => data, choice: lost, debounceMs: 10 })
+  await b.setSession(convex.callConvex, 'https://falso.convex.cloud#ws1')
+  await b.runNow()
+  assert.equal(convex.countOf('sync:markDeleted'), 0)
+  b.stop()
+})
+
 test('sin sesión no hace nada; cerrar sesión para la sincronización', async () => {
   const convex = createFakeConvex()
   const { sync } = await makeSync({ data: { projects: [project('p1')], candidates: [], interviews: [] }, convex })
@@ -547,10 +615,11 @@ test('ipc sin VITE_CONVEX_URL: todo responde "no configurado" y no hace nada', a
 
 test('ipc: entrar conecta la cola de subidas y la sincronización; guardar datos sincroniza; salir desconecta', async () => {
   const userData = await fsp.mkdtemp(path.join(tmpRoot, 'ud-'))
+  const SOON = new Date(Date.now() + 60_000).toISOString() // posterior a instalar esta versión: sube sola
   const el = fakeElectron(userData)
   const uploads = fakeUploads()
   const httpFake = fakeAuthHttp({ now: () => Date.now() })
-  const data = { projects: [project('p1')], candidates: [candidate('c1', 'p1')], interviews: [interview('i1', 'c1')] }
+  const data = { projects: [project('p1')], candidates: [candidate('c1', 'p1')], interviews: [interview('viejo', 'c1'), interview('i1', 'c1', { createdAt: SOON })] }
   const cloud = registerCloudIpc({
     ...el, safeStorage: fakeSafeStorage, shell: { openExternal: async () => {} }, convexUrl: 'https://falso.convex.cloud',
     readData: async () => data, uploads, log: { info() {}, warn() {} }, httpOverride: httpFake, syncOptions: { debounceMs: 5 },
@@ -568,12 +637,18 @@ test('ipc: entrar conecta la cola de subidas y la sincronización; guardar datos
   assert.deepEqual(uploads.calls.setCallConvex, ['function'])
   assert.ok(httpFake.calls.some((c) => c.path === 'sync:pushInterviews'), 'al entrar se sincroniza')
 
-  data.interviews.push(interview('i2', 'c1'))
+  data.interviews.push(interview('i2', 'c1', { createdAt: SOON }))
   cloud.notifyDataSaved()
   await new Promise((r) => setTimeout(r, 80))
   const last = httpFake.calls.filter((c) => c.path === 'sync:pushInterviews').at(-1)
   assert.deepEqual(last.args.items.map((i) => i.localId), ['i2'])
   assert.ok(el.sent.some(([ch, p]) => ch === 'cloud:status' && p.session?.state === 'signed-in'))
+
+  // Lo antiguo, solo al pedirlo.
+  await el.invoke('cloud:set-calls', { ids: ['viejo'], wanted: true })
+  await new Promise((r) => setTimeout(r, 80))
+  assert.ok(httpFake.calls.some((c) => c.path === 'sync:pushInterviews' && c.args.items.some((i) => i.localId === 'viejo')))
+  assert.ok((await el.invoke('cloud:status')).calls.up.includes('viejo'))
 
   // La vuelta de Google sin un inicio pendiente: responde, pero no vale.
   let html = ''
