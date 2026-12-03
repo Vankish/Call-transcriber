@@ -663,6 +663,27 @@ test('ipc: entrar conecta la cola de subidas y la sincronización; guardar datos
   cloud.stop()
 })
 
+test('compartir sin registrarse: la app crea y reutiliza la cuenta de este PC', async () => {
+  const { createDeviceAccount, isDeviceEmail } = require('../../electron/cloud/device-account.cjs')
+  const storeFile = await tmpFile('cloud-device.bin')
+  const seen = []
+  const mk = (fail) => {
+    let state = { state: 'signed-out', error: null }
+    return { status: () => state, signInWithPassword: async (a) => { seen.push(a); if (fail?.(a)) { state = { state: 'signed-out', error: fail(a) }; throw new Error('x') } state = { state: 'signed-in', error: null } } }
+  }
+  const make = (session) => createDeviceAccount({ storeFile, safeStorage: fakeSafeStorage, url: 'u', session })
+  // Se corta la red al crearla: la llave ya está guardada y se reutiliza.
+  await assert.rejects(make(mk(() => 'network')).ensure())
+  const d = make(mk((a) => (a.flow === 'signIn' ? 'invalid-credentials' : null)))
+  await Promise.all([d.ensure(), d.ensure()])
+  await d.ensure()
+  assert.deepEqual(seen.map((a) => a.flow), ['signUp', 'signIn', 'signUp'])
+  assert.equal(new Set(seen.map((a) => a.email + a.password)).size, 1)
+  assert.ok(isDeviceEmail(seen[0].email))
+  await make(mk()).ensure()
+  assert.equal(seen.at(-1).flow, 'signIn')
+})
+
 // ── Cliente HTTP y dirección ─────────────────────────────────────────────────
 
 test('cliente HTTP: formato de la API de Convex, errores con código y token rechazado', async (t) => {

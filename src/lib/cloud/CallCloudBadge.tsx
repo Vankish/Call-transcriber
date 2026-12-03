@@ -4,14 +4,13 @@ import { t } from '../../i18n'
 import type { useCloudCalls } from './useCloudCalls'
 
 /** Dónde vive esta llamada, con el botón para subirla o sacarla de la nube. */
-export function CallCloudBadge({ id, createdAt, inProgress, cloud, onError, onInfo, onNeedsAccount }: {
+export function CallCloudBadge({ id, createdAt, inProgress, cloud, onError, onInfo }: {
   id: string
   createdAt: string
   inProgress: boolean
   cloud: ReturnType<typeof useCloudCalls>
   onError: (message: string) => void
   onInfo: (message: string, sub: string) => void
-  onNeedsAccount: () => void
 }) {
   const [confirming, setConfirming] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -31,7 +30,6 @@ export function CallCloudBadge({ id, createdAt, inProgress, cloud, onError, onIn
   }
 
   const share = async () => {
-    if (!signedIn) { onNeedsAccount(); return }
     setSharing(true)
     const r = await window.desktopApp?.cloudShare?.({ id }).catch(() => null)
     setSharing(false)

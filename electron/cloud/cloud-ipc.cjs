@@ -22,6 +22,7 @@ const path = require('node:path')
 const { createConvexHttp } = require('./convex-http.cjs')
 const { createCloudSession } = require('./session.cjs')
 const { createCloudSync } = require('./sync.cjs')
+const { createDeviceAccount, isDeviceEmail } = require('./device-account.cjs')
 const { createCallChoice } = require('./call-choice.cjs')
 const { tr } = require('../i18n.cjs')
 
@@ -76,6 +77,8 @@ function registerCloudIpc({
   let sync = null
   let connectedKey = null
   let choice = null
+  let device = null
+  let lastEmail = null
 
   const fullStatus = () => ({
     configured: true,
@@ -87,7 +90,10 @@ function registerCloudIpc({
 
   // La sesión y la cola de subidas van juntas: sin sesión la cola espera
   // ("esperando sesión") y la sincronización se para.
-  async function connect() {
+  // En fila: quien espere a conectar (compartir) tiene que esperar a que acabe de verdad.
+  let connecting = Promise.resolve()
+  const connect = () => (connecting = connecting.catch(() => {}).then(doConnect))
+  async function doConnect() {
     const st = session.status()
     const key = st.state === 'signed-in' && st.workspaceId ? `${http.url}#${st.workspaceId}` : null
     if (key === connectedKey) return
@@ -109,9 +115,17 @@ function registerCloudIpc({
       safeStorage,
       openExternal: (url) => shell.openExternal(url),
       callbackUrl: `http://localhost:${callbackPort}${CALLBACK_PATH}`,
-      onChange: () => { push(); void connect().catch((err) => log.warn(`[nube] ${err.message}`)) },
+      onChange: (st) => {
+        if (st.state === 'signed-in') lastEmail = st.email
+        // La cuenta de este PC no la conoce nadie: si caduca, se vuelve a entrar solo.
+        // (Fuera de este aviso, que llega a mitad de cerrar la sesión caducada.)
+        if (st.state === 'signed-out' && st.error === 'expired' && isDeviceEmail(lastEmail)) setTimeout(() => { void device.ensure().catch(() => {}) }, 0)
+        push()
+        void connect().catch((err) => log.warn(`[nube] ${err.message}`))
+      },
       log,
     })
+    device = createDeviceAccount({ storeFile: path.join(userData, 'cloud-device.bin'), safeStorage, url: http.url, session, log })
     choice = await createCallChoice({ storeFile: path.join(userData, 'cloud-calls.json') })
     sync = createCloudSync({
       choice,
@@ -159,7 +173,8 @@ function registerCloudIpc({
   }))
   ipcMain.handle('cloud:share', withReady(async ({ id }) => {
     const callId = String(id || '')
-    if (session.status().state !== 'signed-in') throw Object.assign(new Error('sin sesión'), { code: 'no-session' })
+    await device.ensure()
+    await connect()
     if (!sync.uploadedCalls().includes(callId) || choice.explicit(callId) === false) {
       await choice.set([callId], true)
       sync.choiceChanged()

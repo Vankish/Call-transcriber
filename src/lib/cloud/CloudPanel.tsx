@@ -145,7 +145,7 @@ export function CloudPanel() {
     headline = sync.state === 'offline' ? t('Sin conexión con la nube') : t('Error al sincronizar')
   } else {
     tone = 'ok'
-    headline = t('Conectado como {cuenta}', { cuenta: session?.email || session?.name || t('tu cuenta') })
+    headline = session?.email?.endsWith('@pc.call-transcriber.invalid') ? t('Conectado en este PC') : t('Conectado como {cuenta}', { cuenta: session?.email || session?.name || t('tu cuenta') })
   }
 
   return (
@@ -161,6 +161,7 @@ export function CloudPanel() {
 
       {!signedIn && (
         <div className="cloud-signin">
+          <p className="cfg-field-desc">{t('Para compartir no hace falta entrar: pulsa «Compartir enlace» en una llamada. Entra con tu cuenta solo si quieres ver tus llamadas en la web o invitar a un coach.')}</p>
           {busy === 'google' ? (
             <div className="cloud-google-wait">
               <span>{t('Termina de entrar en la ventana del navegador que se ha abierto.')}</span>
