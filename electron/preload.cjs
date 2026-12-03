@@ -76,6 +76,7 @@ contextBridge.exposeInMainWorld('desktopApp', {
     return () => ipcRenderer.removeListener('cloud:upload-progress', handler)
   },
   cloudMigrationPlan: () => ipcRenderer.invoke('cloud:migration-plan'),
+  cloudShare: (payload) => ipcRenderer.invoke('cloud:share', payload),
   cloudSetCalls: (payload) => ipcRenderer.invoke('cloud:set-calls', payload),
   // Sesión de la nube y sincronización de datos (frente B). El token no llega
   // nunca aquí: la ventana solo ve el estado.

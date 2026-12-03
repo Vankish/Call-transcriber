@@ -449,6 +449,7 @@ const cloud = registerCloudIpc({
   convexUrl: resolveConvexUrl({ appRoot: path.join(__dirname, '..'), isDev }),
   readData,
   uploads: cloudUploads,
+  copyText: (text) => require('electron').clipboard.writeText(text),
   getWindow: () => mainWindowRef,
   showWindow: () => showMainWindow(),
   log,

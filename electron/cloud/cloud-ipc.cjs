@@ -15,6 +15,7 @@
 //   cloud:sign-out
 //   cloud:sync-now
 //   cloud:set-calls            { ids, wanted }: subir esas llamadas o sacarlas de la nube
+//   cloud:share                { id }: sube la llamada si hace falta y copia su enlace → { url, expiresAt }
 //   evento cloud:status        el mismo objeto que cloud:status, cada vez que cambia
 
 const path = require('node:path')
@@ -40,6 +41,9 @@ function registerCloudIpc({
   callbackPort = 3000,
   // Para las pruebas: un cliente de Convex falso y esperas más cortas.
   httpOverride = null,
+  // Deja el enlace en el portapapeles. Lo hace este proceso: la ventana no puede
+  // escribirlo si ha perdido el foco mientras se subía la llamada.
+  copyText = () => {},
   syncOptions = {},
 }) {
   const send = (payload) => {
@@ -57,7 +61,7 @@ function registerCloudIpc({
   if (!http) {
     const off = () => ({ ok: false, errorCode: 'not-configured' })
     ipcMain.handle('cloud:status', () => ({ configured: false, session: null, sync: null }))
-    for (const ch of ['cloud:sign-in-password', 'cloud:sign-in-google', 'cloud:cancel-google', 'cloud:sign-out', 'cloud:sync-now', 'cloud:set-calls']) {
+    for (const ch of ['cloud:sign-in-password', 'cloud:sign-in-google', 'cloud:cancel-google', 'cloud:sign-out', 'cloud:sync-now', 'cloud:set-calls', 'cloud:share']) {
       ipcMain.handle(ch, off)
     }
     return {
@@ -152,6 +156,21 @@ function registerCloudIpc({
     sync.choiceChanged()
     push()
     return {}
+  }))
+  ipcMain.handle('cloud:share', withReady(async ({ id }) => {
+    const callId = String(id || '')
+    if (session.status().state !== 'signed-in') throw Object.assign(new Error('sin sesión'), { code: 'no-session' })
+    if (!sync.uploadedCalls().includes(callId) || choice.explicit(callId) === false) {
+      await choice.set([callId], true)
+      sync.choiceChanged()
+      push()
+      const r = await sync.runNow()
+      if (!r.ok && r.error) throw r.error
+      if (!sync.uploadedCalls().includes(callId)) throw Object.assign(new Error('la llamada no ha subido'), { code: 'not-uploaded' })
+    }
+    const link = await session.callConvex('mutation', 'share:createForLocal', { interviewLocalId: callId, label: tr('Desde la app') })
+    copyText(link.url)
+    return { url: link.url, expiresAt: link.expiresAt }
   }))
   ipcMain.handle('cloud:sync-now', withReady(async () => {
     const r = await sync.runNow()

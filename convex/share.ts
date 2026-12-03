@@ -1,11 +1,12 @@
 import { v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { fail, notFound } from "./errors";
 import { interviewBundle } from "./interviewBundle";
 import { takeRateLimit } from "./rateLimit";
-import { requireAccess } from "./requireAccess";
+import { ownedWorkspace, requireAccess } from "./requireAccess";
+import { requireUser } from "./requireUser";
 import { liveShareLink, newShareToken, SHARE_LINK_MS, sha256Hex } from "./shareToken";
 import {
   interviewDoc,
@@ -49,31 +50,58 @@ const loadLink = async (
   return link;
 };
 
+const createdLink = v.object({
+  shareLinkId: v.id("shareLink"),
+  url: v.string(),
+  expiresAt: v.number(),
+});
+
+const createLink = async (
+  ctx: Pick<MutationCtx, "auth" | "db">,
+  interviewId: Id<"interview">,
+  label: string,
+) => {
+  const { member, workspaceId } = await requireAccess(ctx, { interviewId }, "write");
+  const base = webUrl();
+  const cleanLabel = label.trim().slice(0, MAX_LABEL);
+  const token = newShareToken();
+  const now = Date.now();
+  const expiresAt = now + SHARE_LINK_MS;
+  const shareLinkId = await ctx.db.insert("shareLink", {
+    workspaceId,
+    interviewId,
+    tokenHash: await sha256Hex(token),
+    createdBy: member._id,
+    label: cleanLabel,
+    expiresAt,
+    openCount: 0,
+    createdAt: now,
+  });
+  return { shareLinkId, url: `${base}/l/${token}`, expiresAt };
+};
+
 export const create = mutation({
   args: { interviewId: v.id("interview"), label: v.string() },
-  returns: v.object({
-    shareLinkId: v.id("shareLink"),
-    url: v.string(),
-    expiresAt: v.number(),
-  }),
-  handler: async (ctx, { interviewId, label }) => {
-    const { member, workspaceId } = await requireAccess(ctx, { interviewId }, "write");
-    const base = webUrl();
-    const cleanLabel = label.trim().slice(0, MAX_LABEL);
-    const token = newShareToken();
-    const now = Date.now();
-    const expiresAt = now + SHARE_LINK_MS;
-    const shareLinkId = await ctx.db.insert("shareLink", {
-      workspaceId,
-      interviewId,
-      tokenHash: await sha256Hex(token),
-      createdBy: member._id,
-      label: cleanLabel,
-      expiresAt,
-      openCount: 0,
-      createdAt: now,
-    });
-    return { shareLinkId, url: `${base}/l/${token}`, expiresAt };
+  returns: createdLink,
+  handler: async (ctx, { interviewId, label }) => await createLink(ctx, interviewId, label),
+});
+
+/** El botón "Compartir" del escritorio, que solo conoce el id local de la llamada. */
+export const createForLocal = mutation({
+  args: { interviewLocalId: v.string(), label: v.string() },
+  returns: createdLink,
+  handler: async (ctx, { interviewLocalId, label }) => {
+    const userId = await requireUser(ctx);
+    const workspace = await ownedWorkspace(ctx.db, userId);
+    if (workspace === null) throw notFound();
+    const interview = await ctx.db
+      .query("interview")
+      .withIndex("by_workspace_id_and_local_id", (q) =>
+        q.eq("workspaceId", workspace._id).eq("localId", interviewLocalId),
+      )
+      .unique();
+    if (interview === null) throw notFound();
+    return await createLink(ctx, interview._id, label);
   },
 });
 

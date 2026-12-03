@@ -101,6 +101,7 @@ const NOMBRE_EN_PROMPT = { es: 'español', en: 'inglés', fr: 'francés', de: 'a
 const nombreEnPrompt = (idioma) => NOMBRE_EN_PROMPT[idioma] || 'español'
 
 const EN = {
+  'Desde la app': 'From the app',
   // Página que abre el enlace de acceso (solo con nube)
   'Autenticando...': 'Signing in...',
   'Iniciando sesión...': 'Signing in...',

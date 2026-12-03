@@ -395,6 +395,7 @@ interface Window {
     cloudUploadSetRecording?: (value: boolean) => Promise<{ ok: boolean }>
     onCloudUploadProgress?: (cb: (status: CloudUploadStatus) => void) => () => void
     cloudMigrationPlan?: () => Promise<CloudMigrationPlan>
+    cloudShare?: (payload: { id: string }) => Promise<CloudResult & { url?: string; expiresAt?: number }>
     cloudSetCalls?: (payload: { ids: string[]; wanted: boolean }) => Promise<CloudResult>
     cloudStatus?: () => Promise<CloudStatus>
     cloudSignInPassword?: (payload: { email: string; password: string; flow: 'signIn' | 'signUp'; name?: string }) => Promise<CloudResult>

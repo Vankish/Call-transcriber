@@ -70,6 +70,17 @@ describe("sync desde el escritorio", () => {
     expect(again.applied).toEqual(["i1"]);
   });
 
+  test("compartir desde el escritorio: enlace por id local, y no de lo ajeno", async () => {
+    const h = await setup();
+    const o = await h.owner();
+    const { url } = await o.as.mutation(api.share.createForLocal, { interviewLocalId: "i1", label: "x" });
+    const opened = await h.t.mutation(api.share.open, { token: url.split("/l/")[1] });
+    expect(opened).toMatchObject({ expired: false, interview: { _id: o.i1 } });
+    await expect(o.as.mutation(api.share.createForLocal, { interviewLocalId: "nada", label: "" })).rejects.toThrow();
+    const coach = await h.invited(o.as, "coach@example.com", "coach", [o.p1]);
+    await expect(coach.as.mutation(api.share.createForLocal, { interviewLocalId: "i1", label: "" })).rejects.toThrow();
+  });
+
   test("un hijo sin su padre arriba se salta sin tirar el lote", async () => {
     const h = await setup();
     const o = await h.owner();
