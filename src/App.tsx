@@ -3691,7 +3691,7 @@ function App() {
                     </span>
                   )}
                   {renderAudioCloudBadge(iv)}
-                  <CallCloudBadge id={iv.id} createdAt={iv.createdAt} inProgress={iv.status === 'recording' || iv.status === 'paused'} cloud={cloudCalls} onError={m => toast(m, 'error')} onInfo={(m, s) => toast(m, 'success', s)} onNeedsAccount={() => { setSettingsTab('nube'); setScreen('settings'); toast(t('Entra en la nube una vez y podrás compartir enlaces'), 'info') }} />
+                  <CallCloudBadge id={iv.id} createdAt={iv.createdAt} inProgress={iv.status === 'recording' || iv.status === 'paused'} cloud={cloudCalls} onError={m => toast(m, 'error')} onInfo={(m, s) => toast(m, 'success', s)} onNeedsAccount={() => { openSettings('nube'); toast(t('Entra en la nube una vez y podrás compartir enlaces'), 'info') }} />
                 </div>
                 <span className={`rec-row-badge${isDone ? ' rec-row-badge--done' : isError ? ' rec-row-badge--error' : isTranscribing ? ' rec-row-badge--transcribing' : ' rec-row-badge--pending'}`}>
                   {isDone ? <><DotFilled /> {t('Transcrita')}</> : isError ? <><WarnTriangle /> {t('Error')}</> : isTranscribing ? <><span className="spinner" style={{width:8,height:8,display:'inline-block',verticalAlign:'middle',marginRight:2}}/> {t('Transcribiendo')}</> : <><DotRing /> {t('Pendiente')}</>}

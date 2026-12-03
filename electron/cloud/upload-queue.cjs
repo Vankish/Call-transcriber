@@ -225,16 +225,16 @@ function createUploadQueue({
   /**
    * Mete archivos en la cola. Cada uno: { filePath, interviewLocalId, kind,
    * localRelPath, durationSec? }. Uno por entrevista y tipo.
-   * → { added, updated, skipped }
+   * → { added, updated, skipped, missing }
    */
   async function enqueue(entries) {
-    const result = { added: 0, updated: 0, skipped: 0 }
+    const result = { added: 0, updated: 0, skipped: 0, missing: 0 }
     const hadPending = state.items.some((it) => it.status !== 'done')
     if (!hadPending) state.batchStartedAt = now()
     for (const e of entries) {
       if (!e?.filePath || !e.interviewLocalId || !['mix', 'system', 'video'].includes(e.kind)) { result.skipped++; continue }
       let st
-      try { st = await fsp.stat(e.filePath) } catch { result.skipped++; continue }
+      try { st = await fsp.stat(e.filePath) } catch { result.skipped++; result.missing++; continue }
       const id = itemId(e.interviewLocalId, e.kind)
       const existing = state.items.find((it) => it.id === id)
       const same = existing && existing.filePath === e.filePath && existing.size === st.size && existing.mtimeMs === st.mtimeMs

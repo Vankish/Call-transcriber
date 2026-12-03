@@ -360,8 +360,6 @@ function createCloudSync({
 
   /** Mete en la cola de subidas los archivos de las entrevistas nuevas que ya están arriba. */
   async function enqueueNewMedia(interviews) {
-    const entries = []
-    const keys = []
     for (const iv of interviews) {
       const id = String(iv.id)
       if (!state.rows.interview[id]?.h) continue
@@ -370,16 +368,15 @@ function createCloudSync({
       if (!files.length) continue
       const key = files.map((f) => `${f.kind}=${f.filePath}`).join('|')
       if (state.media[id] === key) continue
-      entries.push(...files)
-      keys.push([id, key])
-    }
-    if (!entries.length) return
-    try {
-      await enqueueMedia(entries)
-      for (const [id, key] of keys) state.media[id] = key
-    } catch (err) {
-      // La cola falló (disco lleno, por ejemplo): se intenta en la próxima pasada.
-      log.warn(`[nube] no se pudieron encolar los archivos: ${err.message}`)
+      try {
+        const r = await enqueueMedia(files)
+        // Lo que aún no está en el disco se vuelve a mirar en la próxima pasada.
+        if (!r?.missing) state.media[id] = key
+      } catch (err) {
+        // La cola falló (disco lleno, por ejemplo): se intenta en la próxima pasada.
+        log.warn(`[nube] no se pudieron encolar los archivos: ${err.message}`)
+        return
+      }
     }
   }
 

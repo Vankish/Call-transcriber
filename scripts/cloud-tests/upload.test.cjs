@@ -408,7 +408,7 @@ test('ipc: acepta las rutas relativas que guardan las entrevistas, y quitar una 
     ffmpegPath: null, readData: async () => ({ interviews: [] }), recordingsRoot: () => root, getWindow: () => null, log: { info() {}, warn() {} },
   })
   const entry = { filePath: path.join('Carpeta', 'a.mp3'), interviewLocalId: 'i1', kind: 'mix' }
-  assert.deepEqual(await up.enqueue([entry]), { added: 1, updated: 0, skipped: 0 })
+  assert.deepEqual(await up.enqueue([entry]), { added: 1, updated: 0, skipped: 0, missing: 0 })
   assert.equal((await handlers['cloud:upload-list']())[0].localRelPath, 'Carpeta/a.mp3')
   assert.equal((await up.enqueue([{ ...entry, filePath: path.join('..', 'config.json') }])).skipped, 1)
   await up.removeInterview('i1')
