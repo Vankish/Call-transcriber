@@ -495,8 +495,19 @@ textarea { resize: vertical; min-height: 72px; line-height: 1.45; }
 .control:hover { background: rgba(255, 255, 255, 0.12); }
 .control--velocidad { appearance: none; text-align: center; background: rgba(255, 255, 255, 0.1); }
 .control--velocidad option { color: var(--text); }
+.control-volumen {
+  width: 80px;
+  height: 4px;
+  margin: 0 8px 0 2px;
+  appearance: none;
+  border-radius: 2px;
+  background: linear-gradient(to right, #fff var(--lleno, 100%), rgba(255, 255, 255, 0.25) var(--lleno, 100%));
+  cursor: pointer;
+}
+.control-volumen::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.control-volumen::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff; }
 @media (max-width: 420px) {
-  .controles__fila .control:nth-child(2), .controles__fila .control:nth-child(3) { display: none; }
+  .controles__fila .control:nth-child(2), .controles__fila .control:nth-child(3), .control-volumen { display: none; }
 }
 
 /* La barra: pista, lo ya visto, el rango invisible encima para poder arrastrar

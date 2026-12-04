@@ -175,6 +175,9 @@ const EN: Record<string, string> = {
   'Atrás 10 segundos': 'Back 10 seconds',
   'Adelante 10 segundos': 'Forward 10 seconds',
   'Velocidad': 'Speed',
+  'Volumen': 'Volume',
+  'Silenciar': 'Mute',
+  'Activar sonido': 'Unmute',
   'Pantalla completa': 'Full screen',
 
   // ── Comentarios ──

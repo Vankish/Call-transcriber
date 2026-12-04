@@ -56,6 +56,8 @@ const compress = require('./upload-compress.cjs')
 const { tr } = require('../i18n.cjs')
 
 const STORE_VERSION = 1
+// Contenedores que el navegador solo adelanta bien con el índice delante.
+const SEEKABLE_EXT = /\.(webm|mkv)$/i
 const MAX_ATTEMPTS = 8
 const EMIT_EVERY_MS = 250
 
@@ -214,9 +216,22 @@ function createUploadQueue({
     // Lo que estaba "trabajando" cuando se cerró la app vuelve a la cola: el
     // servidor sabe qué partes llegaron, así que no se pierde nada.
     for (const it of state.items) if (it.status === 'working') it.status = 'pending'
+    // Lo subido antes de que existiera la copia con índice delante no se puede
+    // adelantar en la web: se sube otra vez, una sola. La versión nueva sustituye
+    // a la vieja en el servidor. Lo comprimido a mp4 ya lo llevaba (faststart).
+    for (const it of state.items) {
+      if (it.status !== 'done' || it.indexChecked || !SEEKABLE_EXT.test(it.filePath)) continue
+      if (it.uploadedBytes && it.size && it.uploadedBytes < it.size * 0.85) continue
+      const st = await fsp.stat(it.filePath).catch(() => null)
+      if (!st) continue
+      Object.assign(it, {
+        status: 'pending', size: st.size, mtimeMs: st.mtimeMs, attempts: 0, nextAttemptAt: 0,
+        lastError: null, errorCode: null, prepared: null, mediaId: null, completedAt: null,
+      })
+    }
     await fsp.mkdir(tmpDir, { recursive: true }).catch(() => {})
     // Temporales de compresión que ya no pertenecen a ningún elemento pendiente.
-    const keep = new Set(state.items.filter((it) => it.status !== 'done' && it.prepared?.compressed).map((it) => path.basename(it.prepared.path)))
+    const keep = new Set(state.items.filter((it) => it.status !== 'done' && (it.prepared?.compressed || it.prepared?.temp)).map((it) => path.basename(it.prepared.path)))
     for (const name of await fsp.readdir(tmpDir).catch(() => [])) {
       if (!keep.has(name)) await fsp.rm(path.join(tmpDir, name), { force: true }).catch(() => {})
     }
@@ -274,7 +289,7 @@ function createUploadQueue({
   }
 
   async function dropPrepared(item, { keepMedia = false } = {}) {
-    if (item.prepared?.compressed) await fsp.rm(item.prepared.path, { force: true }).catch(() => {})
+    if (item.prepared?.compressed || item.prepared?.temp) await fsp.rm(item.prepared.path, { force: true }).catch(() => {})
     item.prepared = null
     if (!keepMedia) item.mediaId = null
   }
@@ -352,10 +367,28 @@ function createUploadQueue({
       }
     }
 
+    // Sin recomprimir, un .webm/.mkv se sube en una copia con el índice delante
+    // para que en la web se pueda saltar. Si la copia falla, el original.
+    let temp = false
+    if (!compressed && ffmpegPath && SEEKABLE_EXT.test(item.filePath)) {
+      if (recording) throw abortError()
+      const out = path.join(tmpDir, tmpNameFor(item.id).replace(/\.[^.]+$/, '.mkv'))
+      await fsp.mkdir(tmpDir, { recursive: true })
+      try {
+        await compress.makeSeekable({ ffmpegPath, input: item.filePath, output: out, signal: ctrl.signal })
+        uploadPath = out
+        temp = true
+      } catch (err) {
+        await fsp.rm(out, { force: true }).catch(() => {})
+        if (err?.name === 'AbortError') throw err
+        log.warn(`[nube] ${path.basename(item.filePath)}: sin copia con índice (${err.message}); se sube el original`)
+      }
+    }
+
     current.phase = 'hashing'
     current.percent = 0
     notify(true)
-    const upSize = compressed ? (await fsp.stat(uploadPath)).size : st.size
+    const upSize = compressed || temp ? (await fsp.stat(uploadPath)).size : st.size
     const sha256 = await sha256File(uploadPath, {
       signal: ctrl.signal,
       onBytes: (n) => { current.percent = Math.round((n / upSize) * 100); notify() },
@@ -367,7 +400,7 @@ function createUploadQueue({
       item.mediaId = null
     }
     item.durationSec = durationSec || null
-    item.prepared = { path: uploadPath, compressed, encoder: encoderUsed, mimeType, sha256, bytes: upSize }
+    item.prepared = { path: uploadPath, compressed, temp, encoder: encoderUsed, mimeType, sha256, bytes: upSize }
     await save()
     return item.prepared
   }
@@ -411,6 +444,10 @@ function createUploadQueue({
       item.sha256 = res.sha256
       item.uploadedBytes = res.bytes
       item.alreadyUploaded = !!res.alreadyUploaded
+      // Marca de "subido ya con el código que pone el índice delante", lo haya
+      // conseguido o no: si la copia falla una vez fallará siempre, y sin la marca
+      // se volvería a subir en cada arranque.
+      item.indexChecked = true
       item.lastError = null
       item.errorCode = null
       await dropPrepared(item, { keepMedia: true })

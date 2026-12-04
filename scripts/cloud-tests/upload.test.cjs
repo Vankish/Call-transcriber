@@ -395,6 +395,47 @@ test('vídeo pesado: se comprime a un temporal, sube el mp4 y el original no se 
   assert.deepEqual(await fsp.readdir(path.join(dir, 'userData', 'cloud-upload-tmp')), [], 'el temporal se borra')
 })
 
+test('webm sin recomprimir: sube una copia con el índice delante y lo ya subido sin ella se vuelve a subir', { skip: !hasFfmpeg }, async (t) => {
+  const storage = await startFakeStorage(); t.after(storage.close)
+  const convex = createFakeConvex(storage)
+  const dir = await tmpDir()
+  const input = path.join(dir, 'rec', 'Ana_x_iv41_mix.webm')
+  await fsp.mkdir(path.dirname(input), { recursive: true })
+  const gen = spawnSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'sine=f=440', '-t', '20', '-c:a', 'libopus', input])
+  assert.equal(gen.status, 0, String(gen.stderr))
+  const original = sha(await fsp.readFile(input))
+  const cuesAt = (buf) => buf.lastIndexOf(Buffer.from('1C53BB6B', 'hex'))
+  assert.ok(cuesAt(await fsp.readFile(input)) > 1000, 'el original lleva el índice al final')
+
+  const { q } = makeQueue(dir, convex)
+  await q.load()
+  q.start()
+  await q.enqueue([{ filePath: input, interviewLocalId: 'iv41', kind: 'mix', localRelPath: 'Ana_x_iv41_mix.webm' }])
+  await until(() => q.list()[0].status === 'done' || q.list()[0].status === 'error', 30000)
+  await q.stop()
+  const m = [...convex.media.values()][0]
+  assert.notEqual(m.sha256, original, 'se sube la copia, no el original')
+  assert.equal(sha(await fsp.readFile(input)), original, 'el original no cambia')
+  assert.deepEqual(await fsp.readdir(path.join(dir, 'userData', 'cloud-upload-tmp')), [], 'el temporal se borra')
+
+  // Una subida de antes del arreglo: hecha, sin la marca. Al arrancar vuelve a la cola.
+  const store = path.join(dir, 'userData', 'cloud-upload-queue.json')
+  const saved = JSON.parse(await fsp.readFile(store, 'utf-8'))
+  assert.equal(saved.items[0].indexChecked, true)
+  delete saved.items[0].indexChecked
+  await fsp.writeFile(store, JSON.stringify(saved))
+  const again = makeQueue(dir, convex).q
+  await again.load()
+  assert.equal(again.list()[0].status, 'pending')
+  // Y lo que ya la lleva no se toca.
+  saved.items[0].indexChecked = true
+  await fsp.writeFile(store, JSON.stringify(saved))
+  const third = makeQueue(dir, convex).q
+  await third.load()
+  assert.equal(third.list()[0].status, 'done')
+})
+
 test('ipc: acepta las rutas relativas que guardan las entrevistas, y quitar una llamada limpia la cola', async () => {
   const { registerUploadIpc } = require('../../electron/cloud/upload-ipc.cjs')
   const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'ct-rel-'))

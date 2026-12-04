@@ -482,7 +482,9 @@ async function writeDurationHeader(filePath) {
   const fixedPath = filePath.replace(/(\.[^.]+)$/, '.fixed$1')
   try {
     const remux = (extraArgs) => new Promise((resolve, reject) => {
-      const proc = spawn(ffmpegPath, ['-y', '-i', filePath, '-c', 'copy', ...extraArgs, fixedPath])
+      // El índice delante: así el reproductor salta a cualquier minuto sin leer
+      // todo lo anterior, aquí y en la web si se sube a la nube.
+      const proc = spawn(ffmpegPath, ['-y', '-i', filePath, '-c', 'copy', '-cues_to_front', '1', ...extraArgs, fixedPath])
       proc.on('error', reject)
       proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg salió con ${code}`))))
     })

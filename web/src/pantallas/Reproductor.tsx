@@ -129,6 +129,8 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
   const [pos, setPos] = useState(0)
   const [dur, setDur] = useState(duracionSec)
   const [velocidad, setVelocidad] = useState(1)
+  const [volumen, setVolumen] = useState(1)
+  const [silencio, setSilencio] = useState(false)
 
   const esVideo = elegido?.kind === 'video'
   const total = dur || duracionSec || 1
@@ -150,12 +152,29 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
     setVelocidad(v)
     if (mediaRef.current) mediaRef.current.playbackRate = v
   }
+  const cambiarVolumen = (v: number) => {
+    const nuevo = Math.min(1, Math.max(0, v))
+    setVolumen(nuevo)
+    setSilencio(nuevo === 0)
+    const el = mediaRef.current
+    if (el) { el.volume = nuevo; el.muted = nuevo === 0 }
+  }
+  const alternarSilencio = () => {
+    const el = mediaRef.current
+    // Quitar el silencio con el volumen a cero no se oiría: vuelve a la mitad.
+    if (silencio && volumen === 0) { cambiarVolumen(0.5); return }
+    setSilencio(!silencio)
+    if (el) el.muted = !silencio
+  }
   const teclas = (e: KeyboardEvent) => {
     const tag = (e.target as HTMLElement).tagName
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') return
     if (e.key === ' ' || e.key === 'k') { e.preventDefault(); alternar() }
     if (e.key === 'ArrowLeft') { e.preventDefault(); ir(pos - 5) }
     if (e.key === 'ArrowRight') { e.preventDefault(); ir(pos + 5) }
+    if (e.key === 'ArrowUp') { e.preventDefault(); cambiarVolumen(volumen + 0.1) }
+    if (e.key === 'ArrowDown') { e.preventDefault(); cambiarVolumen(volumen - 0.1) }
+    if (e.key === 'm') { e.preventDefault(); alternarSilencio() }
   }
 
   if (!elegido) {
@@ -182,6 +201,8 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
     onLoadedMetadata: (e: { currentTarget: HTMLMediaElement }) => {
       if (Number.isFinite(e.currentTarget.duration)) setDur(e.currentTarget.duration)
       e.currentTarget.playbackRate = velocidad
+      e.currentTarget.volume = volumen
+      e.currentTarget.muted = silencio
       alCargar()
     },
     onError: alFallar,
@@ -251,7 +272,21 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
           <button className="control" onClick={() => ir(pos + 10)} aria-label={t('Adelante 10 segundos')}>10↻</button>
           <span className="controles__tiempo">{fmt(pos)} <span>/ {fmt(total)}</span></span>
           <span className="controles__hueco" />
-          <select className="control control--velocidad" value={velocidad} onChange={(e) => cambiarVelocidad(Number(e.target.value))} aria-label={t('Velocidad')}>
+          <button className="control" onClick={alternarSilencio} aria-label={silencio ? t('Activar sonido') : t('Silenciar')} title={silencio ? t('Activar sonido') : t('Silenciar')}>
+            {silencio || volumen === 0 ? '🔇' : volumen < 0.5 ? '🔉' : '🔊'}
+          </button>
+          <input
+            className="control-volumen"
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={silencio ? 0 : volumen}
+            aria-label={t('Volumen')}
+            style={{ ['--lleno' as string]: `${(silencio ? 0 : volumen) * 100}%` }}
+            onChange={(e) => cambiarVolumen(Number(e.target.value))}
+          />
+          <select className="control control--velocidad" value={velocidad} onChange={(e) => cambiarVelocidad(Number(e.target.value))} aria-label={t('Velocidad')} title={t('Velocidad')}>
             {VELOCIDADES.map((v) => <option key={v} value={v}>{v.toLocaleString(undefined, { minimumFractionDigits: v % 1 ? 2 : 0 })}×</option>)}
           </select>
           {esVideo && (

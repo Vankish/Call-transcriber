@@ -219,6 +219,27 @@ async function compressVideo({ ffmpegPath, input, output, durationSec, signal, o
 
 function resetEncoderCache() { encoderCache = null }
 
+/**
+ * Copia de un .webm/.mkv con el índice (Cues) al principio, sin recodificar.
+ *
+ * MediaRecorder y el reempaquetado normal dejan el índice al final. El navegador
+ * no lo va a buscar: para saltar al minuto 40 se descarga todo lo anterior. En
+ * la nube eso son decenas de trozos de 8 MB y el vídeo parece que no avanza.
+ * Con el índice delante salta directo (medido: 5 peticiones en vez del archivo
+ * entero). Es copia de flujos: menos de un segundo para 100 MB.
+ */
+async function makeSeekable({ ffmpegPath, input, output, signal }) {
+  // matroska y no webm: el vídeo de la tarjeta es H.264, que webm no admite.
+  await runFfmpeg(ffmpegPath, [
+    '-hide_banner', '-nostdin', '-y', '-i', input,
+    '-map', '0', '-c', 'copy', '-f', 'matroska', '-cues_to_front', '1', output,
+  ], { signal })
+  const [a, b] = await Promise.all([fsp.stat(input), fsp.stat(output)])
+  // Más pequeño de la cuenta = algo se perdió por el camino: mejor el original.
+  if (b.size < a.size * 0.95) throw new Error('la copia con índice salió más pequeña de lo esperado')
+  return { bytes: b.size }
+}
+
 module.exports = {
   probe,
   decide,
@@ -226,6 +247,7 @@ module.exports = {
   detectHardwareEncoder,
   transcodeArgs,
   resetEncoderCache,
+  makeSeekable,
   ASIS_MB_PER_HOUR,
   HW_ENCODERS,
 }
