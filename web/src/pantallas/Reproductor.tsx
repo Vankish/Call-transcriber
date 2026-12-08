@@ -25,13 +25,25 @@ const CAMBIAR_ANTES = 60_000
 
 /** Iconos dibujados: los caracteres (▶ ❚❚ ↺ 🔊) cambian de tamaño y forma según
  * la fuente y el sistema, y los emoji ni siquiera respetan el color blanco. */
-const Icono = ({ d, relleno }: { d: string; relleno?: boolean }) => (
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill={relleno ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={relleno ? 0 : 2} strokeLinecap="round" strokeLinejoin="round">
+const Icono = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d={d} />
   </svg>
 )
-const PLAY = 'M8 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6z'
-const PAUSA = 'M7 5h3a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm7 0h3a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z'
+/* Play y pausa sin cantos: el triángulo lleva un trazo grueso con uniones
+   redondas del mismo color, que le redondea las tres puntas, y las barras de la
+   pausa son píldoras (radio = medio ancho). */
+const Play = ({ tam = 22 }: { tam?: number }) => (
+  <svg viewBox="0 0 24 24" width={tam} height={tam} aria-hidden>
+    <path d="M9 6.2v11.6c0 .8.86 1.3 1.55.88l9.1-5.8a1.05 1.05 0 0 0 0-1.76l-9.1-5.8C9.86 4.9 9 5.4 9 6.2z" fill="currentColor" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" transform="translate(-1.2 0)" />
+  </svg>
+)
+const Pausa = ({ tam = 22 }: { tam?: number }) => (
+  <svg viewBox="0 0 24 24" width={tam} height={tam} aria-hidden fill="currentColor">
+    <rect x="5.5" y="4.5" width="4.6" height="15" rx="2.3" />
+    <rect x="13.9" y="4.5" width="4.6" height="15" rx="2.3" />
+  </svg>
+)
 const ALTAVOZ = 'M11 5 6 9H3v6h3l5 4V5z'
 const PANTALLA = 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4'
 
@@ -282,7 +294,7 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
           </div>
         ) : null}
         {!sonando && url && !error && esVideo && (
-          <button className="reproductor__grande" onClick={alternar} aria-label={t('Reproducir')}><Icono d={PLAY} relleno /></button>
+          <button className="reproductor__grande" onClick={alternar} aria-label={t('Reproducir')}><Play tam={30} /></button>
         )}
       </div>
 
@@ -326,7 +338,7 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
         </div>
         <div className="controles__fila">
           <button className="control" onClick={alternar} aria-label={sonando ? t('Pausa') : t('Reproducir')}>
-            <Icono d={sonando ? PAUSA : PLAY} relleno />
+            {sonando ? <Pausa /> : <Play />}
           </button>
           <button className="control" onClick={() => ir(pos - 10)} aria-label={t('Atrás 10 segundos')} title={t('Atrás 10 segundos')}><Saltar /></button>
           <button className="control" onClick={() => ir(pos + 10)} aria-label={t('Adelante 10 segundos')} title={t('Adelante 10 segundos')}><Saltar adelante /></button>
