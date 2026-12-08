@@ -23,6 +23,38 @@ const VELOCIDADES = [0.75, 1, 1.25, 1.5, 1.75, 2]
 const RENOVAR_ANTES = 5 * 60_000
 const CAMBIAR_ANTES = 60_000
 
+/** Iconos dibujados: los caracteres (▶ ❚❚ ↺ 🔊) cambian de tamaño y forma según
+ * la fuente y el sistema, y los emoji ni siquiera respetan el color blanco. */
+const Icono = ({ d, relleno }: { d: string; relleno?: boolean }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill={relleno ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={relleno ? 0 : 2} strokeLinecap="round" strokeLinejoin="round">
+    <path d={d} />
+  </svg>
+)
+const PLAY = 'M8 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6z'
+const PAUSA = 'M7 5h3a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm7 0h3a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z'
+const ALTAVOZ = 'M11 5 6 9H3v6h3l5 4V5z'
+const PANTALLA = 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4'
+
+/** Flecha en círculo con el 10 dentro, como en los reproductores de siempre. */
+const Saltar = ({ adelante }: { adelante?: boolean }) => (
+  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <g transform={adelante ? 'matrix(-1 0 0 1 24 0)' : undefined}>
+      <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" />
+      <path d="M6.5 2.8v4h4" />
+    </g>
+    <text x="12" y="15.6" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="currentColor" stroke="none" fontFamily="system-ui, sans-serif">10</text>
+  </svg>
+)
+
+const Volumen = ({ nivel }: { nivel: 0 | 1 | 2 }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d={ALTAVOZ} fill="currentColor" />
+    {nivel === 0 && <path d="m16 9 6 6m0-6-6 6" />}
+    {nivel >= 1 && <path d="M15.5 8.8a4.5 4.5 0 0 1 0 6.4" />}
+    {nivel === 2 && <path d="M18.6 5.6a9 9 0 0 1 0 12.8" />}
+  </svg>
+)
+
 const listo = (a?: Archivo) => a?.uploadStatus === 'done'
 
 /** Vídeo si está subido; si no, el audio mezclado; si no, el del interlocutor. */
@@ -131,6 +163,17 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
   const [velocidad, setVelocidad] = useState(1)
   const [volumen, setVolumen] = useState(1)
   const [silencio, setSilencio] = useState(false)
+  // Dónde está el ratón sobre la barra (en segundos) y si se está arrastrando.
+  const [encima, setEncima] = useState<number | null>(null)
+  const [arrastrando, setArrastrando] = useState(false)
+  // Soltar fuera de la barra también termina el arrastre.
+  useEffect(() => {
+    if (!arrastrando) return
+    const soltar = () => setArrastrando(false)
+    window.addEventListener('pointerup', soltar)
+    window.addEventListener('pointercancel', soltar)
+    return () => { window.removeEventListener('pointerup', soltar); window.removeEventListener('pointercancel', soltar) }
+  }, [arrastrando])
 
   const esVideo = elegido?.kind === 'video'
   const total = dur || duracionSec || 1
@@ -209,6 +252,13 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
   }
 
   const pct = (s: number) => `${Math.min(100, (s / total) * 100)}%`
+  const segundosEn = (e: { clientX: number; currentTarget: HTMLElement }) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * total
+  }
+  // Al arrastrar, la etiqueta sigue a la bola; si no, al ratón.
+  const etiqueta = arrastrando ? pos : encima
+  const nivelVolumen: 0 | 1 | 2 = silencio || volumen === 0 ? 0 : volumen < 0.5 ? 1 : 2
 
   return (
     <div className="reproductor" ref={marco} tabIndex={0} onKeyDown={teclas} aria-label={t('Reproductor')}>
@@ -232,12 +282,17 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
           </div>
         ) : null}
         {!sonando && url && !error && esVideo && (
-          <button className="reproductor__grande" onClick={alternar} aria-label={t('Reproducir')}>▶</button>
+          <button className="reproductor__grande" onClick={alternar} aria-label={t('Reproducir')}><Icono d={PLAY} relleno /></button>
         )}
       </div>
 
       <div className="controles">
-        <div className="barra">
+        <div
+          className={arrastrando ? 'barra barra--activa' : 'barra'}
+          onPointerMove={(e) => setEncima(segundosEn(e))}
+          onPointerLeave={() => setEncima(null)}
+          onPointerDown={() => setArrastrando(true)}
+        >
           <div className="barra__marcas">
             {marcas.map((m) => (
               <button
@@ -251,8 +306,13 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
             ))}
           </div>
           <div className="barra__pista">
+            {encima !== null && <div className="barra__encima" style={{ width: pct(encima) }} />}
             <div className="barra__hecho" style={{ width: pct(pos) }} />
           </div>
+          <span className="barra__bola" style={{ left: pct(pos) }} aria-hidden />
+          {etiqueta !== null && (
+            <span className="barra__etiqueta" style={{ left: `clamp(24px, ${pct(etiqueta)}, calc(100% - 24px))` }} aria-hidden>{fmt(etiqueta)}</span>
+          )}
           <input
             className="barra__rango"
             type="range"
@@ -266,14 +326,14 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
         </div>
         <div className="controles__fila">
           <button className="control" onClick={alternar} aria-label={sonando ? t('Pausa') : t('Reproducir')}>
-            {sonando ? '❚❚' : '▶'}
+            <Icono d={sonando ? PAUSA : PLAY} relleno />
           </button>
-          <button className="control" onClick={() => ir(pos - 10)} aria-label={t('Atrás 10 segundos')}>↺10</button>
-          <button className="control" onClick={() => ir(pos + 10)} aria-label={t('Adelante 10 segundos')}>10↻</button>
+          <button className="control" onClick={() => ir(pos - 10)} aria-label={t('Atrás 10 segundos')} title={t('Atrás 10 segundos')}><Saltar /></button>
+          <button className="control" onClick={() => ir(pos + 10)} aria-label={t('Adelante 10 segundos')} title={t('Adelante 10 segundos')}><Saltar adelante /></button>
           <span className="controles__tiempo">{fmt(pos)} <span>/ {fmt(total)}</span></span>
           <span className="controles__hueco" />
           <button className="control" onClick={alternarSilencio} aria-label={silencio ? t('Activar sonido') : t('Silenciar')} title={silencio ? t('Activar sonido') : t('Silenciar')}>
-            {silencio || volumen === 0 ? '🔇' : volumen < 0.5 ? '🔉' : '🔊'}
+            <Volumen nivel={nivelVolumen} />
           </button>
           <input
             className="control-volumen"
@@ -290,7 +350,7 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
             {VELOCIDADES.map((v) => <option key={v} value={v}>{v.toLocaleString(undefined, { minimumFractionDigits: v % 1 ? 2 : 0 })}×</option>)}
           </select>
           {esVideo && (
-            <button className="control" onClick={() => { void marco.current?.requestFullscreen?.() }} aria-label={t('Pantalla completa')}>⛶</button>
+            <button className="control" onClick={() => { void marco.current?.requestFullscreen?.() }} aria-label={t('Pantalla completa')} title={t('Pantalla completa')}><Icono d={PANTALLA} /></button>
           )}
         </div>
       </div>
