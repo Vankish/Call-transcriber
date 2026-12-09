@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as EventoPuntero, type RefObject } from 'react'
 import { useDatos } from '../data/contexto'
 import type { Archivo, UrlFirmada } from '../data/tipos'
 import { t } from '../i18n'
@@ -175,17 +175,16 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
   const [velocidad, setVelocidad] = useState(1)
   const [volumen, setVolumen] = useState(1)
   const [silencio, setSilencio] = useState(false)
-  // Dónde está el ratón sobre la barra (en segundos) y si se está arrastrando.
+  // Dónde está el ratón sobre la barra (en segundos) y, mientras se arrastra,
+  // el segundo bajo el dedo. Mientras hay arrastre la bola sigue al dedo y no al
+  // vídeo: el vídeo va por detrás buscando fotogramas y su tiempo daría saltos.
   const [encima, setEncima] = useState<number | null>(null)
-  const [arrastrando, setArrastrando] = useState(false)
-  // Soltar fuera de la barra también termina el arrastre.
-  useEffect(() => {
-    if (!arrastrando) return
-    const soltar = () => setArrastrando(false)
-    window.addEventListener('pointerup', soltar)
-    window.addEventListener('pointercancel', soltar)
-    return () => { window.removeEventListener('pointerup', soltar); window.removeEventListener('pointercancel', soltar) }
-  }, [arrastrando])
+  const [arrastre, setArrastre] = useState<number | null>(null)
+  const arrastrando = arrastre !== null
+  // Saltos pendientes: si el vídeo aún está buscando el anterior, solo se guarda
+  // el último destino y se pide al terminar. Pedir un salto en cada movimiento
+  // del ratón encola decenas de búsquedas y el vídeo se queda congelado.
+  const destino = useRef<number | null>(null)
 
   const esVideo = elegido?.kind === 'video'
   const total = dur || duracionSec || 1
@@ -199,9 +198,25 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
   const ir = (s: number) => {
     const el = mediaRef.current
     if (!el) return
+    destino.current = null
     el.currentTime = Math.min(Math.max(0, s), total)
     setPos(el.currentTime)
     onTiempo(el.currentTime)
+  }
+  /** Salto durante el arrastre: uno cada vez, siempre al último sitio pedido. */
+  const buscar = (s: number) => {
+    const el = mediaRef.current
+    if (!el) return
+    if (el.seeking) { destino.current = s; return }
+    destino.current = null
+    el.currentTime = s
+  }
+  const alBuscado = () => {
+    const el = mediaRef.current
+    const s = destino.current
+    if (!el || s === null) return
+    destino.current = null
+    el.currentTime = s
   }
   const cambiarVelocidad = (v: number) => {
     setVelocidad(v)
@@ -253,6 +268,7 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
     onPlaying: () => setEsperando(false),
     onCanPlay: () => setEsperando(false),
     onTimeUpdate: (e: { currentTarget: HTMLMediaElement }) => { setPos(e.currentTarget.currentTime); onTiempo(e.currentTarget.currentTime) },
+    onSeeked: alBuscado,
     onLoadedMetadata: (e: { currentTarget: HTMLMediaElement }) => {
       if (Number.isFinite(e.currentTarget.duration)) setDur(e.currentTarget.duration)
       e.currentTarget.playbackRate = velocidad
@@ -268,8 +284,31 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
     const r = e.currentTarget.getBoundingClientRect()
     return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * total
   }
+  /* El arrastre se calcula aquí y no con el <input type=range>: el rango nativo
+     resta el ancho de su tirador, así que su segundo no coincidía con el que
+     marcaba la etiqueta (varios segundos de diferencia en vídeos largos). */
+  const empezarArrastre = (e: EventoPuntero<HTMLDivElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.barra__marca')) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const s = segundosEn(e)
+    setArrastre(s)
+    buscar(s)
+  }
+  const moverPuntero = (e: EventoPuntero<HTMLDivElement>) => {
+    const s = segundosEn(e)
+    setEncima(s)
+    if (arrastrando) { setArrastre(s); buscar(s) }
+  }
+  const soltar = (e: EventoPuntero<HTMLDivElement>) => {
+    if (!arrastrando) return
+    const s = segundosEn(e)
+    setArrastre(null)
+    ir(s)
+  }
+  const visto = arrastre ?? pos
   // Al arrastrar, la etiqueta sigue a la bola; si no, al ratón.
-  const etiqueta = arrastrando ? pos : encima
+  const etiqueta = arrastre ?? encima
   const nivelVolumen: 0 | 1 | 2 = silencio || volumen === 0 ? 0 : volumen < 0.5 ? 1 : 2
 
   return (
@@ -301,9 +340,11 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
       <div className="controles">
         <div
           className={arrastrando ? 'barra barra--activa' : 'barra'}
-          onPointerMove={(e) => setEncima(segundosEn(e))}
+          onPointerDown={empezarArrastre}
+          onPointerMove={moverPuntero}
+          onPointerUp={soltar}
+          onPointerCancel={() => setArrastre(null)}
           onPointerLeave={() => setEncima(null)}
-          onPointerDown={() => setArrastrando(true)}
         >
           <div className="barra__marcas">
             {marcas.map((m) => (
@@ -319,9 +360,9 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
           </div>
           <div className="barra__pista">
             {encima !== null && <div className="barra__encima" style={{ width: pct(encima) }} />}
-            <div className="barra__hecho" style={{ width: pct(pos) }} />
+            <div className="barra__hecho" style={{ width: pct(visto) }} />
           </div>
-          <span className="barra__bola" style={{ left: pct(pos) }} aria-hidden />
+          <span className="barra__bola" style={{ left: pct(visto) }} aria-hidden />
           {etiqueta !== null && (
             <span className="barra__etiqueta" style={{ left: `clamp(24px, ${pct(etiqueta)}, calc(100% - 24px))` }} aria-hidden>{fmt(etiqueta)}</span>
           )}
@@ -331,7 +372,7 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
             min={0}
             max={total}
             step={0.1}
-            value={pos}
+            value={visto}
             aria-label={t('Posición')}
             onChange={(e) => ir(Number(e.target.value))}
           />

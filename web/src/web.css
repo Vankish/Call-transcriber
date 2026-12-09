@@ -519,7 +519,10 @@ textarea { resize: vertical; min-height: 72px; line-height: 1.45; }
 .barra { position: relative; height: 26px; }
 .barra__pista { position: absolute; left: 0; right: 0; top: 14px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.22); }
 .barra__hecho { height: 100%; border-radius: 2px; background: var(--primary); box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.4); }
-.barra__rango { position: absolute; left: 0; right: 0; top: 6px; width: 100%; height: 20px; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+/* El rango queda solo para el teclado y los lectores de pantalla; el ratón lo
+   maneja la propia barra (ver Reproductor.tsx). */
+.barra { cursor: pointer; touch-action: none; }
+.barra__rango { position: absolute; left: 0; right: 0; top: 6px; width: 100%; height: 20px; margin: 0; opacity: 0; pointer-events: none; z-index: 1; }
 .barra__pista { transition: height 0.12s, top 0.12s; }
 .barra:hover .barra__pista, .barra--activa .barra__pista { top: 13px; height: 6px; border-radius: 3px; }
 .barra__encima { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: rgba(255, 255, 255, 0.3); }
