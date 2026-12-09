@@ -46,6 +46,7 @@ const Pausa = ({ tam = 22 }: { tam?: number }) => (
 )
 const ALTAVOZ = 'M11 5 6 9H3v6h3l5 4V5z'
 const PANTALLA = 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4'
+const SALIR_PANTALLA = 'M9 4v4a1 1 0 0 1-1 1H4M20 9h-4a1 1 0 0 1-1-1V4M15 20v-4a1 1 0 0 1 1-1h4M4 15h4a1 1 0 0 1 1 1v4'
 
 /** Flecha en círculo con el 10 dentro, como en los reproductores de siempre. */
 const Saltar = ({ adelante }: { adelante?: boolean }) => (
@@ -186,6 +187,14 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
   // del ratón encola decenas de búsquedas y el vídeo se queda congelado.
   const destino = useRef<number | null>(null)
 
+  // Se escucha al navegador y no se guarda al pulsar: con Esc también se sale.
+  const [completa, setCompleta] = useState(false)
+  useEffect(() => {
+    const cambio = () => setCompleta(document.fullscreenElement === marco.current && marco.current !== null)
+    document.addEventListener('fullscreenchange', cambio)
+    return () => document.removeEventListener('fullscreenchange', cambio)
+  }, [])
+
   const esVideo = elegido?.kind === 'video'
   const total = dur || duracionSec || 1
 
@@ -218,6 +227,14 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
     destino.current = null
     el.currentTime = s
   }
+  const alternarPantalla = () => {
+    if (document.fullscreenElement) { void document.exitFullscreen().catch(() => {}); return }
+    const caja = marco.current
+    if (caja?.requestFullscreen) { void caja.requestFullscreen().catch(() => {}); return }
+    // El iPhone no deja poner en grande un div, solo el vídeo con sus controles.
+    const v = mediaRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null
+    v?.webkitEnterFullscreen?.()
+  }
   const cambiarVelocidad = (v: number) => {
     setVelocidad(v)
     if (mediaRef.current) mediaRef.current.playbackRate = v
@@ -245,6 +262,7 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
     if (e.key === 'ArrowUp') { e.preventDefault(); cambiarVolumen(volumen + 0.1) }
     if (e.key === 'ArrowDown') { e.preventDefault(); cambiarVolumen(volumen - 0.1) }
     if (e.key === 'm') { e.preventDefault(); alternarSilencio() }
+    if (e.key === 'f' && esVideo) { e.preventDefault(); alternarPantalla() }
   }
 
   if (!elegido) {
@@ -403,7 +421,7 @@ export function Reproductor({ archivos, duracionSec, shareToken, mediaRef, marca
             {VELOCIDADES.map((v) => <option key={v} value={v}>{v.toLocaleString(undefined, { minimumFractionDigits: v % 1 ? 2 : 0 })}×</option>)}
           </select>
           {esVideo && (
-            <button className="control" onClick={() => { void marco.current?.requestFullscreen?.() }} aria-label={t('Pantalla completa')} title={t('Pantalla completa')}><Icono d={PANTALLA} /></button>
+            <button className="control" onClick={alternarPantalla} aria-label={completa ? t('Salir de pantalla completa') : t('Pantalla completa')} title={completa ? t('Salir de pantalla completa') : t('Pantalla completa')}><Icono d={completa ? SALIR_PANTALLA : PANTALLA} /></button>
           )}
         </div>
       </div>

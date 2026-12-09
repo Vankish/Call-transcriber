@@ -179,6 +179,7 @@ const EN: Record<string, string> = {
   'Silenciar': 'Mute',
   'Activar sonido': 'Unmute',
   'Pantalla completa': 'Full screen',
+  'Salir de pantalla completa': 'Exit full screen',
 
   // ── Comentarios ──
   'Comentar en este momento': 'Comment at this moment',
